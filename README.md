@@ -1,76 +1,186 @@
-# MediTrack Lite
+# MediTrack Lite (v2.0)
 
-A privacy-first personal health companion connecting **prescription schedules**, **daily dose adherence**, **plain-language clinical lab report explanations**, and a **printable one-page Doctor Visit Brief** on one unified timeline.
+A privacy-first, offline-capable personal health companion that connects **prescription schedules**, **daily dose adherence**, **plain-language clinical lab report explanations**, and a **printable one-page Doctor Visit Brief** on one unified timeline.
 
-Built with React, TypeScript, Tailwind CSS, Zustand, Recharts, Zod, date-fns, Vitest, Vite PWA, and an Express server proxy for optional Gemini AI enhancement.
+Available as a responsive **web application**, an installable **offline PWA**, and a direct-download **Android APK (`MediTrack-Lite-v2.0.apk`)**.
+
+---
+
+## Screenshots
+
+| Home Dashboard | Lab Report Explainer |
+| :---: | :---: |
+| ![Home Dashboard](docs/screenshots/home.png) | ![Lab Report Explainer](docs/screenshots/lab-reports.png) |
+
+| Doctor Visit Brief (Live A4 Preview) | Settings & Android APK Download |
+| :---: | :---: |
+| ![Doctor Visit Brief](docs/screenshots/doctor-brief.png) | ![Settings & Android APK Download](docs/screenshots/settings-install.png) |
+
+---
+
+## What's New in v2.0
+
+- **Direct Android APK Download:** Bundled `MediTrack-Lite-v2.0.apk` (`4.3 MB`) accessible from **Settings → Install App & Android APK** and the **Help & Support** modal, with Workbox service worker bypass and proper Android package download headers across Vite, Express, and Vercel.
+- **First-Run Onboarding Flow:** Dedicated welcome and name setup modal (`OnboardingModal`) alongside a 6-slide interactive **Demo Mode Walkthrough**.
+- **Serverless Vercel Deployment Support:** Added production-ready serverless API endpoints under `api/` mirroring the local Express proxy (`server.ts`) so `GEMINI_API_KEY` stays strictly server-side.
+- **Enhanced Camera & Lab Parsing:** Expanded mobile camera input handling, client-side image utilities (`src/lib/imageUtils.ts`), improved timeout handling, and tighter lab unit/reference-range parsing.
+- **Optimized Build & Clean Structure:** Configured Rolldown chunk splitting in `vite.config.ts` and organized project guides cleanly under `docs/`.
+
+---
 
 ## Quick Start
+
+### Prerequisites
+- Node.js 20+ (or Bun)
+- Optional: a `GEMINI_API_KEY` for live server-side AI enhancements
+
+### Local Development
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Run tests with:
+Open `http://localhost:3000`.
 
-```bash
-npm test
+### Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Starts the Express + Vite dev server on port `3000` |
+| `npm run build` | Builds the production bundle and service worker into `dist/` |
+| `npm run preview` | Previews the production `dist/` build locally |
+| `npm run lint` | Runs strict TypeScript typechecking (`tsc --noEmit`) |
+| `npm test` | Runs the Vitest unit test suite (`src/__tests__/`) |
+
+### Download Android App (APK)
+
+Install **MediTrack Lite v2.0** directly on Android from inside the web app:
+- **Settings → Install App & Android APK → Download Android APK (v2.0)**
+- **Help & Support → Download Android App**
+- Direct static path: [`public/downloads/MediTrack-Lite-v2.0.apk`](public/downloads/MediTrack-Lite-v2.0.apk) (served at `/downloads/MediTrack-Lite-v2.0.apk`)
+
+> On Android, open the downloaded APK file and allow **"Install unknown apps"** for your browser if prompted.
+
+---
+
+## Environment Configuration
+
+MediTrack Lite runs **100% offline** using its deterministic rules engine (`src/lib/labEngine.ts` + `src/lib/glossary.ts`).
+
+To enable live AI explanations and photo scanning in **Real Mode**, configure `GEMINI_API_KEY` in `.env.local` (see `.env.example`) or your deployment platform's environment secrets:
+
+```env
+GEMINI_API_KEY=your_key_here
 ```
 
-## Download Android App (APK)
+All live AI requests route through server-side endpoints (`/api/gemini/*`) using `@google/genai` with `store: false` — API keys are never exposed in browser code.
 
-Users can download **MediTrack Lite v2.0** directly from **Settings → Install App & Android APK** in the app, or from the static bundle path:
+---
 
-- File: [`public/downloads/MediTrack-Lite-v2.0.apk`](public/downloads/MediTrack-Lite-v2.0.apk) (`4.3 MB`, served at `/downloads/MediTrack-Lite-v2.0.apk`)
+## Project Structure
 
-## Gemini AI Configuration
+```text
+.
+├── api/                         # Vercel serverless API functions
+│   ├── _lib/gemini.ts           # Shared Gemini client, schemas & error handling
+│   ├── gemini/
+│   │   ├── ask.ts               # Plain-language Q&A about parsed lab results
+│   │   ├── extract.ts           # Lab value extraction from text/image/PDF
+│   │   ├── interpret.ts         # Grounded plain-language lab explanations
+│   │   └── prescription.ts      # Draft extraction from prescription photos
+│   └── health.ts                # API health & AI availability endpoint
+├── docs/                        # Project walkthrough, guides & screenshots
+│   ├── screenshots/             # Application preview screenshots
+│   │   ├── doctor-brief.png
+│   │   ├── home.png
+│   │   ├── lab-reports.png
+│   │   └── settings-install.png
+│   ├── DEMO_SCRIPT.md           # Rehearsed 2-minute demo path
+│   ├── JUDGING_CHECKLIST.md     # Requirement-to-file verification checklist
+│   └── QA_CHEATSHEET.md         # Concise technical & safety Q&A
+├── public/
+│   ├── downloads/
+│   │   └── MediTrack-Lite-v2.0.apk
+│   └── icon.svg
+├── src/
+│   ├── __tests__/               # Vitest unit tests (engine, guard, doses, brief, ICS)
+│   ├── components/              # Reusable UI, modals, charts, PWA install, a11y
+│   ├── lib/                     # Core domain logic (rules engine, guard, i18n, storage)
+│   ├── pages/                   # Today, Schedule, Lab Report, Timeline, Brief, Settings
+│   ├── store/useAppStore.ts     # Zustand store with demo/real localStorage isolation
+│   ├── App.tsx
+│   ├── index.css
+│   ├── main.tsx
+│   └── types.ts
+├── index.html
+├── package.json
+├── server.ts                    # Local dev & Node production Express server
+├── tsconfig.json
+├── vercel.json                  # Vercel build, SPA rewrites & APK headers
+└── vite.config.ts               # Vite, Tailwind, PWA Workbox & chunk splitting
+```
 
-MediTrack Lite works **100% offline** using its deterministic rules engine (`src/lib/labEngine.ts` + `src/lib/glossary.ts`).
-
-For live AI enhancement in **Real Mode**, set `GEMINI_API_KEY` in the server environment secrets (`.env.example` shows the required variable name). All live AI calls route securely through Express server endpoints (`/api/gemini/*`) using `@google/genai` (`ai.interactions.create` with `store: false`).
-
-## Demo Mode
-
-**Demo Mode** is enabled by default on first launch:
-- Loads **Ravi Deshmukh (58, Male, English)** with 4 prescriptions started 6 days ago, ~77% 7-day dose adherence (missed doses clustered on Metformin Night with reason `"Forgot"`), and **4 chronological lab reports** (day −90, −60, −30, and today) showing progressive improving glucose/HbA1c/cholesterol, declining hemoglobin, and stable platelets.
-- Automatically opens a responsive, keyboard-navigable **6-slide Feature Walkthrough** whenever Demo Mode is turned ON (explaining what each screen does and what it tells the user).
-- Returns **pre-written cached AI responses** and sample camera scans locally with **zero network calls** in Demo Mode.
-- Stored separately in `mt_demo_*` vs `mt_real_*` localStorage keys—switching modes never deletes either dataset.
-- Reset anytime via **Settings → Reset demo data**.
-
-## Requirement → Feature → File Mapping
-
-| Requirement | Feature | Primary Files |
-|---|---|---|
-| Prescription Schedule Builder | 30-medicine autocomplete, Zod validation, pause/resume/edit/delete, low stock, completed tags, **live camera prescription scan with `prescriptionDate` anchoring** | `src/pages/SchedulePage.tsx`, `src/components/CameraCaptureModal.tsx`, `src/lib/glossary.ts` |
-| Interactive Dose Adherence | Morning/Afternoon/Night slots, Taken/Missed + undo, safety sheet, streak, **explicit Daily `Today: X%` + toggleable 7-Day ring**, catch-up reminders & snooze | `src/pages/TodayPage.tsx`, `src/lib/doses.ts`, `src/App.tsx`, `src/components/AlarmModal.tsx` |
-| Report Ingestion | Paste text, `.txt`/`.csv` (≤200KB), PNG/JPG/PDF (≤10MB), **live camera scan**, date-scoped report switcher | `src/pages/LabReportPage.tsx`, `src/components/CameraCaptureModal.tsx` |
-| Offline Rules & Unit Conversion | Alias priority, decimal comma, `245000`/`2.45 lakh` platelets, `mmol/L`, IFCC HbA1c, report ranges | `src/lib/labEngine.ts` |
-| Plain-Language Glossary | 12 biomarkers in English, Hindi, and Marathi with 6 offline FAQ chips | `src/lib/glossary.ts` |
-| Dual-Level AI & Hallucination Guard | Server proxy (`/api/gemini/*`), 1% value check, strip ungrounded numbers, block dosage advice | `server.ts`, `src/lib/llm.ts`, `src/lib/guard.ts` |
-| Detailed Trends & Conclusion | **Past 3–4 report conclusion** (Improved / Needs Attention / Stable), **distinct color-coded Area/Bar/Line charts per biomarker**, comparative `%` change overview chart | `src/lib/insights.ts`, `src/lib/biomarkerVisuals.ts`, `src/pages/LabReportPage.tsx` |
-| Unified Timeline | Chronological feed, filters, date range, weekly adherence strip, manual notes | `src/pages/TimelinePage.tsx`, `src/lib/timeline.ts` |
-| Signature Feature: Doctor Visit Brief | Print-ready A4 preview, trend arrows, adherence pattern, 4–8 questions, WhatsApp copy & share | `src/pages/DoctorBriefPage.tsx`, `src/lib/brief.ts` |
-| Demo Mode Walkthrough | Auto-opens responsive 6-slide feature guide explaining what each feature does & tells you | `src/components/GuidedTour.tsx` |
-| Multilingual & Accessibility | EN / हिन्दी / मराठी UI + glossary, 100%/125%/150% text scale, high contrast, Read Aloud, phone/tablet/desktop layout | `src/lib/i18n.ts`, `src/components/ReadAloudButton.tsx` |
-| Data Ownership & Caregiver Profiles | Separate family profiles, JSON export/import (Zod), delete all, `.ics` calendar reminders, PWA | `src/pages/SettingsPage.tsx`, `src/lib/storage.ts`, `src/lib/notifications.ts` |
+---
 
 ## Signature Feature: Doctor Visit Brief
 
-- **What it is:** A one-page, print-ready A4 summary generated straight from the user's medicines, dose adherence, lab trends, and personal concerns—shareable via Print/PDF, WhatsApp text, or Web Share API.
-- **Who it helps:** Patients managing multiple prescriptions and family caregivers, especially older adults who juggle several medicines and lab sheets.
-- **Why it was built:** Doctor appointments are short and people easily forget what to say. Tracking doses and labs only matters when it changes the clinical conversation.
+- **What it is:** A one-page, print-ready A4 summary generated straight from the user's active prescriptions, 7- or 30-day dose adherence patterns (most-missed slots and reasons), lab trend arrows, and personal symptoms — with 4–8 personalized questions for the doctor plus **Print / Save PDF**, **Copy as text (WhatsApp)**, and **Share** support.
+- **Who it helps:** Patients managing multiple prescriptions and family caregivers, especially older adults juggling several medicines and lab sheets.
+- **Why it was built:** Doctor appointments are short and people easily forget what to say. Tracking doses and lab reports only matters when it changes the clinical conversation.
 
-## Beyond-the-Brief Features
+---
 
-| Feature | Value |
-|---|---|
-| Medicine ↔ Lab Connection Insights | Connects high HbA1c/LDL or low Hemoglobin directly to adherence/missing supplements as safe conversation prompts |
-| Lab Trends with Shaded Normal Band | Shows sparklines, deltas, and Better/Worse/Stable status across reports |
-| Refill & Low-Stock Alerts | Calculates days of pills left and offers 1-tap WhatsApp refill messages |
-| Caregiver Family Profiles | Completely separate datasets per family member plus a weekly summary |
-| Prescription Photo Draft Scan | Extracts editable medicine drafts that must be confirmed by the user (never auto-saved) |
-| Installable Offline PWA | Web App Manifest + service worker precaching for reliable offline access |
+## Core Features & Mapping
+
+| Area | Capabilities | Primary Files |
+|---|---|---|
+| **Prescription Schedule** | 30-medicine autocomplete, Zod validation, pause/resume/edit/delete, low-stock tracking, completed tags, camera prescription draft scan with `prescriptionDate` anchoring | `src/pages/SchedulePage.tsx`, `src/components/CameraCaptureModal.tsx`, `src/lib/glossary.ts` |
+| **Daily Dose Adherence** | Morning/Afternoon/Night slots, Taken/Missed with undo, missed-dose safety check, streak counter, `Today: X%` & 7-day ring, symptom tags, in-app alarm & snooze | `src/pages/TodayPage.tsx`, `src/lib/doses.ts`, `src/components/AlarmModal.tsx` |
+| **Lab Report Ingestion** | Paste text, upload `.txt`/`.csv` (≤200 KB), PNG/JPG/PDF (≤10 MB), live camera scan, date-scoped report switcher | `src/pages/LabReportPage.tsx`, `src/lib/imageUtils.ts` |
+| **Deterministic Rules Engine** | Alias priority, decimal comma support, lakh/count platelet parsing, `mmol/L` & IFCC HbA1c conversions, report-range precedence | `src/lib/labEngine.ts` |
+| **Dual-Level AI & Guard** | Server proxy (`/api/gemini/*`), 1% numeric cross-check, ungrounded number stripping, dosage-advice blocker | `server.ts`, `api/`, `src/lib/llm.ts`, `src/lib/guard.ts` |
+| **Trends & Connections** | Multi-report trend conclusion (Improved / Needs Attention / Stable), biomarker Area/Bar/Line charts, Medicine ↔ Lab connection prompts | `src/lib/insights.ts`, `src/lib/biomarkerVisuals.ts`, `src/components/InsightsCard.tsx` |
+| **Unified Timeline** | Chronological feed combining doses, prescriptions, lab reports, briefs, and manual notes with filters & weekly strip | `src/pages/TimelinePage.tsx`, `src/lib/timeline.ts` |
+| **Multilingual & Accessibility** | English, हिन्दी, and मराठी UI + 12-biomarker glossary, `100% / 125% / 150%` text scaling, high contrast, SpeechSynthesis Read Aloud | `src/lib/i18n.ts`, `src/components/ReadAloudButton.tsx` |
+| **Caregiver & Data Ownership** | Separate family profiles, WhatsApp refill/missed-dose `wa.me` drafts, `.ics` calendar export, JSON backup export/import, delete all | `src/pages/SettingsPage.tsx`, `src/lib/caregiver.ts`, `src/lib/ics.ts`, `src/lib/storage.ts` |
+| **PWA & Android APK** | Offline app shell caching, install prompt button, bundled Android APK download with proper MIME/attachment headers | `public/downloads/MediTrack-Lite-v2.0.apk`, `src/components/PWAInstallButton.tsx`, `vite.config.ts`, `vercel.json` |
+
+---
+
+## API Endpoints
+
+Both `server.ts` (Express) and `api/` (Vercel Serverless Functions) expose:
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/health` | `GET` | Reports server health and whether `GEMINI_API_KEY` is configured |
+| `/api/gemini/extract` | `POST` | Extracts structured lab parameters from text, image, or PDF |
+| `/api/gemini/interpret` | `POST` | Generates grounded plain-language explanations and doctor questions |
+| `/api/gemini/ask` | `POST` | Answers follow-up questions about the current lab report |
+| `/api/gemini/prescription` | `POST` | Drafts editable medicine entries from prescription or packaging photos |
+
+---
+
+## Demo Mode
+
+**Demo Mode** is available out of the box for instant evaluation with **zero network calls**:
+- Loads **Ravi Deshmukh (58, Male)** with 4 active prescriptions, ~77% 7-day adherence (missed doses clustered on Metformin Night with reason `"Forgot"`), and **4 chronological lab reports** (day −90, −60, −30, and today) showing improving glucose/HbA1c/cholesterol, declining hemoglobin, and stable platelets.
+- Includes a keyboard-navigable **6-slide Feature Walkthrough** explaining every core workflow.
+- Keeps Demo and Real datasets isolated in separate `mt_demo_*` vs `mt_real_*` `localStorage` namespaces.
+- Reset anytime via **Settings → Reset demo data**.
+
+---
+
+## Safety Design (Hallucination Guard)
+
+- **Rules always decide status:** AI never sets `Normal`, `Low`, `High`, or `Critical`.
+- **1% cross-check:** Any AI-extracted value disagreeing with the rules engine or missing from source text is flagged **Check original report**, and the rules value wins.
+- **Number grounding:** Explanation sentences containing numbers not matching parsed values or reference bounds are stripped automatically.
+- **Dosage-advice blocker:** Unsafe phrases (e.g., `"increase your dose"`, `"stop taking"`) are replaced with `"Please ask your doctor or pharmacist about your medicines."`
+- **Review-before-save:** Camera/image/PDF extractions stay editable drafts until the user explicitly confirms them.
+
+---
 
 ## Standard Reference Ranges
 
@@ -91,44 +201,43 @@ For live AI enhancement in **Real Mode**, set `GEMINI_API_KEY` in the server env
 
 > *Disclaimer: MediTrack Lite is for education and personal organisation only. It does not diagnose, treat or replace advice from a qualified doctor. Reference ranges vary by lab, age and sex. Your lab's range on the report takes priority. In an emergency, call your local emergency number.*
 
-## Safety Design (Hallucination Guard)
+---
 
-- **Rules always decide status:** AI never sets `Normal`/`Low`/`High`/`Critical`.
-- **1% cross-check:** Any Level 2 extracted value disagreeing with the rules engine or missing from source text is flagged **Check original report**, and the rules value wins.
-- **Number grounding:** Any explanation sentence containing a number not matching parsed values or reference bounds is dropped automatically.
-- **Dosage-advice blocker:** Unsafe phrases (`"increase your dose"`, `"stop taking"`, etc.) are replaced with `"Please ask your doctor or pharmacist about your medicines."`
-- **Visual review gate:** Image/PDF uploads remain flagged **Check original report** until the user confirms values in the editable review table.
+## Deployment (Vercel)
+
+`vercel.json` is preconfigured for Vite static output (`dist/`), serverless `api/**/*.ts` functions, SPA fallback routing (excluding `/api/` and `/downloads/`), and Android APK download headers (`Content-Type: application/vnd.android.package-archive`, `Content-Disposition: attachment`).
+
+Set `GEMINI_API_KEY` in your Vercel project environment variables to enable live AI endpoints.
+
+---
+
+## Tech Stack & Development
+
+- **Frontend:** React 19, TypeScript, Tailwind CSS v4, Zustand, Recharts, Zod, date-fns, Lucide Icons
+- **PWA & Packaging:** Vite 8, `vite-plugin-pwa` (Workbox), Android APK (`MediTrack-Lite-v2.0.apk`)
+- **Backend & AI:** Express, Vercel Serverless Functions, `@google/genai` (Google Gemini API)
+- **Testing:** Vitest
+- **Tooling:** Built and refined collaboratively using **Antigravity** and modern TypeScript/React developer workflows.
+
+---
+
+## Documentation
+
+- [2-Minute Demo Script](docs/DEMO_SCRIPT.md)
+- [Judging Checklist](docs/JUDGING_CHECKLIST.md)
+- [Judge Q&A Cheat Sheet](docs/QA_CHEATSHEET.md)
+
+---
 
 ## Known Limitations
 
-- **Reminders require an open tab or installed PWA window:** Standard web `Notification` timers do not fire when the browser is fully closed.
-- **Server-managed Gemini key:** In this deployment, live AI uses the server environment `GEMINI_API_KEY` via `/api/gemini/*` rather than a browser-entered `sessionStorage` key so credentials never live in the client.
-- **Browser storage:** Data lives locally in `localStorage` per browser/device; use JSON Export/Import to move across devices.
+- **Web reminders need an active window:** Standard browser `Notification` timers do not fire when the browser is fully closed; use the `.ics` calendar export or Android APK as backup.
+- **Local browser storage:** Records remain in `localStorage` per browser/device; use JSON Export/Import in **Settings** to move data between devices.
+- **Handwriting & image scans:** Printed reports parse reliably offline; handwritten prescriptions rely on live AI and always require manual confirmation before saving.
 
-## Future Scope (Remaining 75%)
+## Future Scope
 
-- Encrypted cloud sync with multi-device caregiver notifications (Web Push).
-- ABDM / FHIR health record interoperability and barcode pill bottle scanning.
-- Voice-first dose check-in and regional language audio summaries.
-- Direct clinician share links with expiring read-only tokens.
-
-## 2-Minute Demo Script
-
-1. Open **Today** in **Demo Mode** (banner visible, zero network calls). Show Ravi Deshmukh's ring, next-dose countdown, and Metformin low-stock alert.
-2. Mark a Night dose **Taken**, then tap **Missed** on another to show the safety sheet and `"Side effects"` notice.
-3. Open **Lab Report** → click **Analyze Lab Report** on the pre-filled report. Watch instant **Rule-based** rendering upgrade to **AI-enhanced (Gemini) + Verified by rules**.
-4. Highlight the **Medicine ↔ Lab Connections** card (Metformin adherence linked to HbA1c) and **Lab trends** (Hemoglobin Normal→Low marked **Worse**, Glucose/HbA1c **Better**).
-5. Switch language to **हिन्दी / मराठी** in the header and watch visible explanations update immediately.
-6. Open **Timeline** to show doses, meds, and reports on one feed.
-7. Open **Doctor Brief** → show live A4 preview with trend arrows, Metformin-Night pattern, and personalized questions → click **Copy as text** and **Print / Save as PDF**.
-
-## Judging Checklist
-
-- Prescription schedule with autocomplete & validation → **Schedule tab → Add medicine**
-- Interactive dose adherence & missed-dose safety sheet → **Today tab → Taken / Missed**
-- Offline lab parsing, unit conversion & critical alert → **Lab Report tab**
-- Hallucination guard & verification badges → **Lab Report tab** (verified by `src/__tests__/guard.test.ts`)
-- Unified timeline linking meds, doses & labs → **Timeline tab**
-- Signature Doctor Visit Brief & WhatsApp copy → **Doctor Brief tab**
-- Multilingual EN/HI/MR + accessibility (125%/150%, high contrast, read aloud) → **Header & Settings tab**
-- Caregiver profiles, reminders & JSON export/import → **Settings tab**
+- Encrypted cloud sync with multi-device caregiver push notifications
+- ABDM / FHIR health record interoperability and barcode pill bottle scanning
+- Voice-first dose check-in and regional-language audio summaries
+- Expiring read-only clinician share links

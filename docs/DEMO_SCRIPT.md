@@ -1,4 +1,4 @@
-# MediTrack Lite — 2-Minute Demo Script (v5.0)
+# MediTrack Lite — 2-Minute Demo Script (v2.0)
 
 ## Rehearsed 2-Minute Path
 1. **0:00 — First Impression (Home):** Read the Demo Mode welcome card: *"Meet Ravi, 58. He takes 4 medicines, missed his night Metformin 3 times this week, and just got a lab report full of jargon. MediTrack Lite connects all of it."*

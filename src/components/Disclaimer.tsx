@@ -25,12 +25,12 @@ export function Disclaimer({compact = false}: {compact?: boolean}) {
 
   return (
     <footer className="no-print mt-5 space-y-2 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-2">
-      {/* Compact v5 utility bar */}
+      {/* Compact utility bar */}
       <div className="mt-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2 text-xs text-[var(--mt-fg-muted)]">
         <div className="flex items-center gap-2 whitespace-nowrap">
           <ShieldCheck className="h-4 w-4 text-[#0D8E86]" aria-hidden="true" />
           <span className="font-semibold text-[var(--mt-fg)]">MediTrack Lite</span>
-          <span className="hidden sm:inline opacity-70">v5.0 · Secure &amp; Private</span>
+          <span className="hidden sm:inline opacity-70">v2.0 · Secure &amp; Private</span>
         </div>
 
         <div className="hidden xl:flex items-center gap-1.5 font-semibold text-[#04686C] dark:text-[#7CE4E5]">

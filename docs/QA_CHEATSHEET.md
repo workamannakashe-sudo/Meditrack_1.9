@@ -1,4 +1,4 @@
-# MediTrack Lite — Judge Q&A Cheat Sheet (v5.0)
+# MediTrack Lite — Judge Q&A Cheat Sheet (v2.0)
 
 **Why not just ask an AI chatbot?**
 LLMs can misread numbers or hallucinate statuses. In MediTrack Lite, a deterministic, unit-tested rules engine always decides lab statuses, and AI only rephrases explanations warmly with a verification badge.
