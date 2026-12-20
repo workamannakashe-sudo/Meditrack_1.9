@@ -115,5 +115,19 @@ export function buildTimelineItems(
     });
   }
 
-  return items;
+  const seenIds = new Set<string>();
+  return items.map((item) => {
+    if (!seenIds.has(item.id)) {
+      seenIds.add(item.id);
+      return item;
+    }
+    let suffix = 2;
+    let candidate = `${item.id}_${suffix}`;
+    while (seenIds.has(candidate)) {
+      suffix += 1;
+      candidate = `${item.id}_${suffix}`;
+    }
+    seenIds.add(candidate);
+    return {...item, id: candidate};
+  });
 }

@@ -101,11 +101,50 @@ interface AppStoreState {
   deleteAllCurrentModeData: () => void;
 }
 
+let idCounter = 0;
+function makeUniqueId(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}_${Date.now()}_${idCounter}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function dedupeById<T extends {id: string}>(items: T[], prefix: string): {items: T[]; changed: boolean} {
+  const seen = new Set<string>();
+  let changed = false;
+  const next = items.map((item) => {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      return item;
+    }
+    changed = true;
+    const uniqueId = makeUniqueId(prefix);
+    seen.add(uniqueId);
+    return {...item, id: uniqueId};
+  });
+  return {items: next, changed};
+}
+
 function getInitialDataset(demoMode: boolean): ModeDataset {
   const existing = loadDataset(demoMode);
   if (existing && existing.profiles.length > 0) {
+    let repaired = false;
+    let profiles = existing.profiles.map((p) => {
+      const evRes = dedupeById(p.medicineEvents, 'ev');
+      const briefRes = dedupeById(p.doctorBriefs, 'brief');
+      const noteRes = dedupeById(p.manualNotes, 'note');
+      if (evRes.changed || briefRes.changed || noteRes.changed) {
+        repaired = true;
+        return {
+          ...p,
+          medicineEvents: evRes.items,
+          doctorBriefs: briefRes.items,
+          manualNotes: noteRes.items,
+        };
+      }
+      return p;
+    });
+
     if (demoMode) {
-      const primary = existing.profiles[0];
+      const primary = profiles[0];
       const hasLegacyTwo =
         primary.labReports.some((r) => r.id === 'demo_report_1') &&
         primary.labReports.some((r) => r.id === 'demo_report_2');
@@ -117,16 +156,17 @@ function getInitialDataset(demoMode: boolean): ModeDataset {
         const extraReports = freshDemo.profiles[0].labReports.filter(
           (r) => !primary.labReports.some((existingRep) => existingRep.id === r.id),
         );
-        const upgraded: ModeDataset = {
-          profiles: existing.profiles.map((p, idx) =>
-            idx === 0 ? {...p, labReports: [...p.labReports, ...extraReports]} : p,
-          ),
-        };
-        saveDataset(true, upgraded);
-        return upgraded;
+        profiles = profiles.map((p, idx) =>
+          idx === 0 ? {...p, labReports: [...p.labReports, ...extraReports]} : p,
+        );
+        repaired = true;
       }
     }
-    return existing;
+    const result: ModeDataset = {profiles};
+    if (repaired) {
+      saveDataset(demoMode, result);
+    }
+    return result;
   }
   const fresh = demoMode ? createDemoDataset() : createEmptyRealDataset();
   saveDataset(demoMode, fresh);
@@ -184,7 +224,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setTourActive: (active) => set({tourActive: active}),
 
   pushToast: (message, tone = 'info') => {
-    const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const id = makeUniqueId('t');
     set((s) => ({toasts: [...s.toasts.slice(-2), {id, message, tone}]}));
     setTimeout(() => {
       set((s) => ({toasts: s.toasts.filter((t) => t.id !== id)}));
@@ -304,7 +344,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   addProfile: (profileInput) => {
     const {prefs, dataset} = get();
-    const newId = `prof_${Date.now()}`;
+    const newId = makeUniqueId('prof');
     const newData: ProfileData = {
       profile: {id: newId, ...profileInput},
       medicines: [],
@@ -342,7 +382,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const todayKey = toLocalDateKey();
     const newMed: Medicine = {
       ...medInput,
-      id: `med_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: makeUniqueId('med'),
       status: 'active',
       createdAt: nowIso,
     };
@@ -351,7 +391,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       medicines: [newMed, ...pd.medicines],
       medicineEvents: [
         {
-          id: `ev_${Date.now()}`,
+          id: makeUniqueId('ev'),
           date: todayKey,
           timestamp: nowIso,
           medicineId: newMed.id,
@@ -392,7 +432,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         ),
         medicineEvents: [
           {
-            id: `ev_${Date.now()}`,
+            id: makeUniqueId('ev'),
             date: todayKey,
             timestamp: nowIso,
             medicineId: target.id,
@@ -422,7 +462,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         ),
         medicineEvents: [
           {
-            id: `ev_${Date.now()}`,
+            id: makeUniqueId('ev'),
             date: todayKey,
             timestamp: nowIso,
             medicineId: target.id,
@@ -555,7 +595,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const {prefs, dataset} = get();
     const fullRecord: DoctorBriefRecord = {
       ...record,
-      id: `brief_${Date.now()}`,
+      id: makeUniqueId('brief'),
       createdAt: new Date().toISOString(),
     };
     const nextDataset = updateActiveProfile(dataset, prefs.activeProfileId, (pd) => ({
@@ -570,7 +610,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   addManualNote: (text) => {
     const {prefs, dataset} = get();
     const note: ManualNote = {
-      id: `note_${Date.now()}`,
+      id: makeUniqueId('note'),
       date: toLocalDateKey(),
       text: text.trim(),
       createdAt: new Date().toISOString(),
