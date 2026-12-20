@@ -42,6 +42,7 @@ interface AppStoreState {
   snoozedUntilMs: number | null;
   snoozedTiming: Timing | null;
   helpModalOpen: boolean;
+  shareModalOpen: boolean;
   tourActive: boolean;
 
   setActivePage: (page: PageId) => void;
@@ -51,13 +52,15 @@ interface AppStoreState {
   closeAlarm: () => void;
   snoozeAlarm: (minutes: number, timing: Timing) => void;
   setHelpModalOpen: (open: boolean) => void;
+  setShareModalOpen: (open: boolean) => void;
   setTourActive: (active: boolean) => void;
   pushToast: (message: string, tone?: ToastItem['tone']) => void;
   dismissToast: (id: string) => void;
 
   setDemoMode: (enabled: boolean) => void;
-  completeOnboarding: (name: string, mode: 'real' | 'demo') => void;
+  completeOnboarding: (name: string, age: number, phone: string, mode: 'real' | 'demo') => void;
   reopenOnboarding: () => void;
+  signOutAccount: (eraseData: boolean) => void;
   resetDemoData: () => void;
   setTheme: (theme: ThemeMode) => void;
   setTextScale: (scale: TextScale) => void;
@@ -206,6 +209,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   snoozedUntilMs: null,
   snoozedTiming: null,
   helpModalOpen: false,
+  shareModalOpen: false,
   tourActive: false,
 
   setActivePage: (page) => set({activePage: page}),
@@ -223,7 +227,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     get().pushToast(`Snoozed ${timing} reminder for ${minutes} minutes.`, 'info');
   },
   setHelpModalOpen: (open) => set({helpModalOpen: open}),
-  setTourActive: (active) => set({tourActive: active}),
+  setShareModalOpen: (open) => set({shareModalOpen: open}),
+  setTourActive: (active) => {
+    if (!active && !get().prefs.tourCompleted) {
+      const nextPrefs: AppPreferences = {...get().prefs, tourCompleted: true};
+      savePrefs(nextPrefs);
+      set({tourActive: false, prefs: nextPrefs});
+      return;
+    }
+    set({tourActive: active});
+  },
 
   pushToast: (message, tone = 'info') => {
     const id = makeUniqueId('t');
@@ -241,10 +254,20 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     // Persist current mode dataset before switching
     saveDataset(prefs.demoMode, dataset);
     let nextDataset = getInitialDataset(enabled);
-    if (!enabled && prefs.userName && nextDataset.profiles[0]?.profile.name === 'My Profile') {
+    if (!enabled && (prefs.userName || prefs.userAge || prefs.userPhone) && nextDataset.profiles[0]?.profile.name === 'My Profile') {
       nextDataset = {
         profiles: nextDataset.profiles.map((pd, idx) =>
-          idx === 0 ? {...pd, profile: {...pd.profile, name: prefs.userName!}} : pd,
+          idx === 0
+            ? {
+                ...pd,
+                profile: {
+                  ...pd.profile,
+                  ...(prefs.userName ? {name: prefs.userName} : {}),
+                  ...(prefs.userAge ? {age: prefs.userAge} : {}),
+                  ...(prefs.userPhone ? {phone: prefs.userPhone} : {}),
+                },
+              }
+            : pd,
         ),
       };
       saveDataset(false, nextDataset);
@@ -270,8 +293,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     );
   },
 
-  completeOnboarding: (rawName, mode) => {
+  completeOnboarding: (rawName, rawAge, rawPhone, mode) => {
     const cleanName = rawName.trim().slice(0, 60);
+    const parsedAge = Math.round(Number(rawAge));
+    const cleanAge = Number.isFinite(parsedAge) && parsedAge >= 1 && parsedAge <= 120 ? parsedAge : undefined;
+    const cleanPhone = rawPhone.trim().slice(0, 24);
     const {prefs, dataset} = get();
     // Save current dataset before switching modes
     saveDataset(prefs.demoMode, dataset);
@@ -279,8 +305,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const isDemo = mode === 'demo';
     let nextDataset = getInitialDataset(isDemo);
 
-    if (!isDemo && cleanName) {
-      // Personalize the primary live profile with the user's name
+    if (!isDemo && (cleanName || cleanAge !== undefined || cleanPhone)) {
+      // Personalize the primary live profile with the user's name, age, and mobile number
       nextDataset = {
         profiles: nextDataset.profiles.map((pd, idx) =>
           idx === 0
@@ -288,7 +314,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
                 ...pd,
                 profile: {
                   ...pd.profile,
-                  name: cleanName,
+                  ...(cleanName ? {name: cleanName} : {}),
+                  ...(cleanAge !== undefined ? {age: cleanAge} : {}),
+                  ...(cleanPhone ? {phone: cleanPhone} : {}),
                 },
               }
             : pd,
@@ -297,12 +325,15 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       saveDataset(false, nextDataset);
     }
 
+    const shouldLaunchTour = !prefs.tourCompleted;
     const nextProfileId = nextDataset.profiles[0].profile.id;
     const nextPrefs: AppPreferences = {
       ...prefs,
       demoMode: isDemo,
       onboardingComplete: true,
       userName: cleanName || prefs.userName,
+      userAge: cleanAge ?? prefs.userAge,
+      userPhone: cleanPhone || prefs.userPhone,
       activeProfileId: nextProfileId,
     };
     savePrefs(nextPrefs);
@@ -312,7 +343,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       dataset: nextDataset,
       activePage: 'today',
       activeLabReportId: nextDataset.profiles[0]?.labReports[0]?.id ?? null,
-      tourActive: false,
+      tourActive: shouldLaunchTour,
     });
 
     get().pushToast(
@@ -330,6 +361,40 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     };
     savePrefs(nextPrefs);
     set({prefs: nextPrefs});
+  },
+
+  signOutAccount: (eraseData) => {
+    const {prefs} = get();
+    let nextDataset = get().dataset;
+    if (eraseData) {
+      clearDataset(prefs.demoMode);
+      nextDataset = prefs.demoMode ? createDemoDataset() : createEmptyRealDataset();
+      saveDataset(prefs.demoMode, nextDataset);
+    }
+    const nextPrefs: AppPreferences = {
+      ...prefs,
+      onboardingComplete: false,
+      userName: eraseData ? undefined : prefs.userName,
+      userAge: eraseData ? undefined : prefs.userAge,
+      userPhone: eraseData ? undefined : prefs.userPhone,
+      tourCompleted: false,
+      activeProfileId: nextDataset.profiles[0].profile.id,
+    };
+    savePrefs(nextPrefs);
+    set({
+      prefs: nextPrefs,
+      dataset: nextDataset,
+      activePage: 'today',
+      activeLabReportId: nextDataset.profiles[0]?.labReports[0]?.id ?? null,
+      tourActive: false,
+      shareModalOpen: false,
+    });
+    get().pushToast(
+      eraseData
+        ? 'Signed out and cleared local records for this mode.'
+        : 'Signed out. Your local health records are safely kept on this device.',
+      'info',
+    );
   },
 
   resetDemoData: () => {

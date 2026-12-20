@@ -40,6 +40,7 @@ export interface Profile {
   sex: Sex;
   language: Language;
   relation: string;
+  phone?: string;
   caregiverName?: string;
   caregiverPhone?: string;
 }
@@ -185,6 +186,9 @@ export interface AppPreferences {
   demoMode: boolean;
   onboardingComplete?: boolean;
   userName?: string;
+  userAge?: number;
+  userPhone?: string;
+  tourCompleted?: boolean;
   theme: ThemeMode;
   textScale: TextScale;
   highContrast: boolean;

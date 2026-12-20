@@ -3,6 +3,7 @@ import {
   AlertOctagon,
   BookmarkCheck,
   Copy,
+  MessageCircle,
   Printer,
   Share2,
 } from 'lucide-react';
@@ -11,6 +12,7 @@ import {Disclaimer} from '../components/Disclaimer';
 import {InsightsCard} from '../components/InsightsCard';
 import {StatusChip} from '../components/StatusChip';
 import {buildDoctorBriefData, formatBriefAsWhatsAppText} from '../lib/brief';
+import {buildWhatsAppShareUrl} from '../lib/reportShare';
 import {toLocalDateKey} from '../lib/doses';
 import {formatRangeLabel} from '../lib/glossary';
 import {getMealLabel, getTimingLabel, I18N} from '../lib/i18n';
@@ -22,6 +24,7 @@ export function DoctorBriefPage() {
   const prefs = useAppStore((s) => s.prefs);
   const setDraftSymptomsNotes = useAppStore((s) => s.setDraftSymptomsNotes);
   const saveDoctorBriefRecord = useAppStore((s) => s.saveDoctorBriefRecord);
+  const setShareModalOpen = useAppStore((s) => s.setShareModalOpen);
   const pushToast = useAppStore((s) => s.pushToast);
   const pd = useActiveProfileData();
   const t = I18N[prefs.language];
@@ -86,6 +89,11 @@ export function DoctorBriefPage() {
     }
   };
 
+  const whatsAppHref = useMemo(() => {
+    const text = formatBriefAsWhatsAppText(brief, pd.draftSymptomsNotes, prefs.language);
+    return buildWhatsAppShareUrl(pd.profile.caregiverPhone, text);
+  }, [brief, pd.draftSymptomsNotes, pd.profile.caregiverPhone, prefs.language]);
+
   const handlePrint = () => {
     handleSaveSnapshot();
     window.print();
@@ -140,6 +148,25 @@ export function DoctorBriefPage() {
           >
             <Copy className="h-4 w-4" aria-hidden="true" />
             <span>{t.brief.copyWhatsApp}</span>
+          </button>
+
+          <a
+            href={whatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#16A34A] px-3.5 text-xs font-bold text-white hover:bg-[#15803D]"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            <span>WhatsApp</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setShareModalOpen(true)}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3.5 text-xs font-semibold text-[var(--mt-fg)] hover:border-[#0F8B8D]"
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <span>Past Data Report</span>
           </button>
 
           <button

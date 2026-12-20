@@ -3,8 +3,10 @@ import {
   Bell,
   CalendarPlus,
   Download,
+  LogOut,
   Moon,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -35,6 +37,8 @@ export function SettingsPage() {
   const setLanguage = useAppStore((s) => s.setLanguage);
   const setDemoMode = useAppStore((s) => s.setDemoMode);
   const reopenOnboarding = useAppStore((s) => s.reopenOnboarding);
+  const signOutAccount = useAppStore((s) => s.signOutAccount);
+  const setShareModalOpen = useAppStore((s) => s.setShareModalOpen);
   const resetDemoData = useAppStore((s) => s.resetDemoData);
   const setRemindersEnabled = useAppStore((s) => s.setRemindersEnabled);
   const setReminderTimes = useAppStore((s) => s.setReminderTimes);
@@ -54,7 +58,9 @@ export function SettingsPage() {
   const [newAge, setNewAge] = useState('45');
   const [newSex, setNewSex] = useState<Sex>('male');
   const [newRelation, setNewRelation] = useState('Parent');
+  const [newPhone, setNewPhone] = useState('');
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const [notifPerm, setNotifPerm] = useState(getNotificationPermission());
   const importInputRef = useRef<HTMLInputElement>(null);
 
@@ -98,8 +104,10 @@ export function SettingsPage() {
       sex: newSex,
       language: prefs.language,
       relation: newRelation.trim() || 'Family',
+      phone: newPhone.trim() || undefined,
     });
     setNewName('');
+    setNewPhone('');
     setNewProfileOpen(false);
   };
 
@@ -230,6 +238,16 @@ export function SettingsPage() {
                 value={pd.profile.relation}
                 onChange={(e) => updateProfile(pd.profile.id, {relation: e.target.value})}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-3 text-sm text-[var(--mt-fg)]"
+              />
+            </label>
+            <label className="text-xs font-medium text-[var(--mt-fg-muted)] sm:col-span-3">
+              Mobile number
+              <input
+                type="tel"
+                value={pd.profile.phone ?? ''}
+                placeholder="e.g. +91 98765 43210"
+                onChange={(e) => updateProfile(pd.profile.id, {phone: e.target.value})}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-3 text-sm tabular-nums text-[var(--mt-fg)]"
               />
             </label>
             <label className="text-xs font-medium text-[var(--mt-fg-muted)] sm:col-span-2">
@@ -456,7 +474,7 @@ export function SettingsPage() {
               onClick={reopenOnboarding}
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-4 text-sm font-medium text-[var(--mt-fg)] hover:border-[#0F8B8D]"
             >
-              <span>Welcome &amp; Name Setup</span>
+              <span>Welcome, Name &amp; Age Setup</span>
             </button>
           </div>
 
@@ -482,6 +500,15 @@ export function SettingsPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={() => setShareModalOpen(true)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#04686C] px-4 text-xs font-bold text-white hover:bg-[#034F52]"
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              <span>Share Past Data Report</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleExport}
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-4 text-xs font-semibold text-[var(--mt-fg)] hover:border-[#0F8B8D]"
             >
@@ -503,6 +530,15 @@ export function SettingsPage() {
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>{t.settings.importJson}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSignOutOpen(true)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-4 text-xs font-semibold text-[var(--mt-fg)] hover:border-[#0F8B8D]"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span>Sign Out / Change Account</span>
             </button>
 
             <button
@@ -584,6 +620,16 @@ export function SettingsPage() {
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-3 text-sm"
             />
           </label>
+          <label className="block text-sm font-medium text-[var(--mt-fg)]">
+            Mobile number (optional)
+            <input
+              type="tel"
+              value={newPhone}
+              onChange={(e) => setNewPhone(e.target.value)}
+              placeholder="e.g. +91 98765 43210"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-3 text-sm tabular-nums"
+            />
+          </label>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -630,6 +676,47 @@ export function SettingsPage() {
             className="min-h-[44px] rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700"
           >
             {t.common.confirm}
+          </button>
+        </div>
+      </Modal>
+
+      {/* Sign Out / Change Account modal */}
+      <Modal
+        open={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        title="Sign Out / Change Account"
+        maxWidthClass="max-w-md"
+      >
+        <p className="text-sm text-[var(--mt-fg-muted)] leading-relaxed">
+          You can return to the first-time setup screen while keeping your local health records safe on this device, or erase the current {prefs.demoMode ? 'Demo Mode' : 'Live Mode'} records and start fresh.
+        </p>
+        <div className="mt-5 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSignOutOpen(false);
+              signOutAccount(false);
+            }}
+            className="min-h-[44px] w-full rounded-xl bg-[#04686C] px-4 text-sm font-bold text-white hover:bg-[#034F52]"
+          >
+            Sign Out &amp; Keep My Records
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSignOutOpen(false);
+              signOutAccount(true);
+            }}
+            className="min-h-[44px] w-full rounded-xl border border-red-300 bg-red-50 px-4 text-sm font-semibold text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
+          >
+            Sign Out &amp; Erase Local Records
+          </button>
+          <button
+            type="button"
+            onClick={() => setSignOutOpen(false)}
+            className="min-h-[40px] w-full rounded-xl border border-[var(--mt-border)] px-4 text-xs font-semibold text-[var(--mt-fg)]"
+          >
+            {t.common.cancel}
           </button>
         </div>
       </Modal>

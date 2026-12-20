@@ -10,7 +10,9 @@ import {
   FileUp,
   ImageUp,
   Loader2,
+  MessageCircle,
   Send,
+  Share2,
   Sparkles,
   Trash2,
   TrendingDown,
@@ -68,6 +70,7 @@ import {
   getDemoVisualExtraction,
   interpretWithGemini,
 } from '../lib/llm';
+import {buildSingleLabWhatsAppText, buildWhatsAppShareUrl} from '../lib/reportShare';
 import {useActiveProfileData, useAppStore} from '../store/useAppStore';
 import type {BiomarkerId, LabReport, ParsedParameter} from '../types';
 
@@ -82,6 +85,7 @@ export function LabReportPage() {
   const deleteLabReport = useAppStore((s) => s.deleteLabReport);
   const appendLabQa = useAppStore((s) => s.appendLabQa);
   const setDraftReportText = useAppStore((s) => s.setDraftReportText);
+  const setShareModalOpen = useAppStore((s) => s.setShareModalOpen);
   const pushToast = useAppStore((s) => s.pushToast);
   const pd = useActiveProfileData();
   const t = I18N[prefs.language];
@@ -697,17 +701,39 @@ export function LabReportPage() {
                 />
               </div>
             </div>
-            <ReadAloudButton
-              text={
-                activeReport.aiSummary ||
-                activeReport.parameters
-                  .map(
-                    (p) =>
-                      `${BIOMARKER_BY_ID[p.id].text[prefs.language].name} ${formatLabValue(p.value, p.id)} ${p.unit}, ${p.status}.`,
-                  )
-                  .join(' ')
-              }
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={buildWhatsAppShareUrl(
+                  pd.profile.caregiverPhone,
+                  buildSingleLabWhatsAppText(pd.profile.name, activeReport, prefs.language),
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#16A34A] px-3 text-xs font-bold text-white hover:bg-[#15803D]"
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>WhatsApp</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-xs font-semibold text-[var(--mt-fg)] hover:border-[#0F8B8D]"
+              >
+                <Share2 className="h-3.5 w-3.5 text-[#0F8B8D]" aria-hidden="true" />
+                <span>Share</span>
+              </button>
+              <ReadAloudButton
+                text={
+                  activeReport.aiSummary ||
+                  activeReport.parameters
+                    .map(
+                      (p) =>
+                        `${BIOMARKER_BY_ID[p.id].text[prefs.language].name} ${formatLabValue(p.value, p.id)} ${p.unit}, ${p.status}.`,
+                    )
+                    .join(' ')
+                }
+              />
+            </div>
           </div>
 
           {/* Visual review confirmation panel (image/PDF only) */}

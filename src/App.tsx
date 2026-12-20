@@ -6,6 +6,7 @@ import {GuidedTour} from './components/GuidedTour';
 import {Header} from './components/Header';
 import {HelpSupportModal} from './components/HelpSupportModal';
 import {OnboardingModal} from './components/OnboardingModal';
+import {ShareReportModal} from './components/ShareReportModal';
 import {Sidebar} from './components/Sidebar';
 import {ToastContainer} from './components/Toast';
 import {getSlotsForDate, toLocalDateKey} from './lib/doses';
@@ -212,6 +213,7 @@ export default function App() {
       <AlarmModal />
       <HelpSupportModal />
       <GuidedTour />
+      <ShareReportModal />
       <OnboardingModal />
       <ToastContainer />
     </div>

@@ -22,10 +22,10 @@ import {
   History,
   Lightbulb,
   MessageCircle,
-  MessageSquarePlus,
   Moon,
   Package,
   Pill,
+  Share2,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -81,9 +81,10 @@ import {
 import {BIOMARKER_BY_ID} from '../lib/glossary';
 import {getMealLabel, getTimingLabel, I18N} from '../lib/i18n';
 import {formatLabValue} from '../lib/labEngine';
+import {buildWhatsAppShareUrl} from '../lib/reportShare';
 import {buildTimelineItems} from '../lib/timeline';
 import {useActiveProfileData, useAppStore} from '../store/useAppStore';
-import type {Language, MissedReason, SymptomTag, Timing} from '../types';
+import type {Language, MissedReason, SymptomTag, TextScale, Timing} from '../types';
 
 const MISSED_REASONS: MissedReason[] = [
   'Forgot',
@@ -116,6 +117,10 @@ export function TodayPage() {
   const setActivePage = useAppStore((s) => s.setActivePage);
   const setActiveLabReportId = useAppStore((s) => s.setActiveLabReportId);
   const setHelpModalOpen = useAppStore((s) => s.setHelpModalOpen);
+  const setShareModalOpen = useAppStore((s) => s.setShareModalOpen);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const setTextScale = useAppStore((s) => s.setTextScale);
+  const setLanguage = useAppStore((s) => s.setLanguage);
   const setTourActive = useAppStore((s) => s.setTourActive);
   const pushToast = useAppStore((s) => s.pushToast);
   const pd = useActiveProfileData();
@@ -202,14 +207,14 @@ export function TodayPage() {
     return flaggedParams[0];
   }, [flaggedParams]);
 
-  // Real latest lab values only (never fake Heart Rate or placeholder metrics!)
+  // Top 3 lab values + Adherence 4th pastel tile for Health Overview (matching v2.0.0)
   const overviewParams = useMemo(() => {
     if (!latestReport) return [];
-    const preferred = ['fasting_glucose', 'hba1c', 'hemoglobin', 'ldl_cholesterol'];
+    const preferred = ['fasting_glucose', 'hba1c', 'hemoglobin'];
     const found = preferred
       .map((id) => latestReport.parameters.find((p) => p.id === id))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
-    return found.length > 0 ? found.slice(0, 4) : latestReport.parameters.slice(0, 4);
+    return found.length > 0 ? found.slice(0, 3) : latestReport.parameters.slice(0, 3);
   }, [latestReport]);
 
   // Multi-series real trend chart data from actual saved reports
@@ -883,6 +888,31 @@ export function TodayPage() {
                       </button>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePage('schedule')}
+                    className="flex flex-col items-center rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-2.5 text-center transition-transform hover:-translate-y-0.5 dark:border-emerald-800 dark:bg-emerald-950/40"
+                  >
+                    <ShieldCheck className="h-4 w-4 mb-1 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <span className="truncate w-full text-[11px] font-semibold text-[var(--mt-fg)]">
+                      Adherence
+                    </span>
+                    <span className="mt-0.5 text-xs sm:text-[13px] font-extrabold tabular-nums text-[var(--mt-fg)]">
+                      {adherencePct}%
+                    </span>
+                    <span
+                      className={`mt-0.5 text-[10px] font-bold ${
+                        adherencePct >= 80
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : adherencePct >= 60
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-red-700 dark:text-red-300'
+                      }`}
+                    >
+                      {adherencePct >= 80 ? 'On Track' : adherencePct >= 60 ? 'Moderate' : 'Needs Focus'}
+                    </span>
+                  </button>
                 </div>
 
                 {/* Color-coded multi-report ComposedChart (dual visible Y-axes so Glucose, HbA1c & Hemoglobin are all clearly scaled) */}
@@ -1104,19 +1134,16 @@ export function TodayPage() {
 
             <button
               type="button"
-              onClick={() => {
-                if (latestReport) setActiveLabReportId(latestReport.id);
-                setActivePage('labs');
-              }}
+              onClick={() => setShareModalOpen(true)}
               className="flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-2xl border border-white/80 bg-white/95 p-2 text-center shadow-sm transition-transform hover:-translate-y-0.5 dark:border-[var(--mt-border)] dark:bg-[var(--mt-surface)]"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300">
-                <MessageSquarePlus className="h-4.5 w-4.5" aria-hidden="true" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <Share2 className="h-4.5 w-4.5" aria-hidden="true" />
               </span>
               <span className="text-[11px] font-bold leading-tight text-[var(--mt-fg)]">
-                Ask AI
+                Share
                 <br />
-                (Insights)
+                Report
               </span>
             </button>
 
@@ -1231,6 +1258,18 @@ export function TodayPage() {
                     <Copy className="h-3 w-3" aria-hidden="true" />
                     <span>{t.common.copy}</span>
                   </button>
+                  <a
+                    href={buildWhatsAppShareUrl(
+                      pd.profile.caregiverPhone,
+                      `Hi, I need to refill ${med.name} ${med.dosage} (about ${days} days of stock remaining). Please confirm availability.`,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#16A34A] px-2 py-1 text-xs font-bold text-white hover:bg-[#15803D]"
+                  >
+                    <MessageCircle className="h-3 w-3" aria-hidden="true" />
+                    <span>WhatsApp</span>
+                  </a>
                 </span>
               );
             })}
@@ -1543,6 +1582,76 @@ export function TodayPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Footer Utility Strip: Font Size, Theme & Language */}
+      <section className="no-print mt-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
+        <div className="flex items-center gap-1.5" role="group" aria-label="Text size">
+          <span className="font-semibold text-[var(--mt-fg-muted)] mr-1">Text:</span>
+          {(
+            [
+              {scale: 100 as TextScale, label: 'A-'},
+              {scale: 125 as TextScale, label: 'A'},
+              {scale: 150 as TextScale, label: 'A+'},
+            ]
+          ).map((item) => (
+            <button
+              key={item.scale}
+              type="button"
+              onClick={() => setTextScale(item.scale)}
+              aria-pressed={prefs.textScale === item.scale}
+              className={`min-h-[34px] min-w-[38px] rounded-lg border px-2 font-bold transition-colors ${
+                prefs.textScale === item.scale
+                  ? 'border-[#04686C] bg-[#04686C] text-white'
+                  : 'border-[var(--mt-border)] bg-[var(--mt-surface-muted)] text-[var(--mt-fg)]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setTheme(prefs.theme === 'dark' ? 'light' : 'dark')}
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-3 font-semibold text-[var(--mt-fg)] hover:border-[#0D8E86]"
+        >
+          {prefs.theme === 'dark' ? (
+            <>
+              <Sun className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              <span>Light</span>
+            </>
+          ) : (
+            <>
+              <Moon className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+              <span>Dark</span>
+            </>
+          )}
+        </button>
+
+        <div className="flex items-center gap-1" role="group" aria-label="Language">
+          {(
+            [
+              {id: 'en' as Language, label: 'EN'},
+              {id: 'hi' as Language, label: 'हिन्दी'},
+              {id: 'mr' as Language, label: 'मराठी'},
+            ]
+          ).map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => setLanguage(l.id)}
+              aria-pressed={prefs.language === l.id}
+              className={`min-h-[34px] rounded-lg border px-2.5 font-semibold transition-colors ${
+                prefs.language === l.id
+                  ? 'border-[#04686C] bg-[#04686C] text-white'
+                  : 'border-[var(--mt-border)] bg-[var(--mt-surface-muted)] text-[var(--mt-fg)]'
+              }`}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

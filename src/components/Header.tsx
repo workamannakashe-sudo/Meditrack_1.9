@@ -8,6 +8,7 @@ import {
   Package,
   Pill,
   Search,
+  Share2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ export function Header() {
   const setActiveProfile = useAppStore((s) => s.setActiveProfile);
   const openAlarm = useAppStore((s) => s.openAlarm);
   const setHelpModalOpen = useAppStore((s) => s.setHelpModalOpen);
+  const setShareModalOpen = useAppStore((s) => s.setShareModalOpen);
   const pd = useActiveProfileData();
   const t = I18N[prefs.language];
 
@@ -213,6 +215,17 @@ export function Header() {
             className="flex lg:hidden h-10 w-10 items-center justify-center rounded-full border border-[var(--mt-border)] bg-[var(--mt-surface)] text-[var(--mt-fg)] shadow-sm transition-colors hover:border-[#0D8E86]"
           >
             <HelpCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
+
+          {/* Quick Share Past Report trigger */}
+          <button
+            type="button"
+            onClick={() => setShareModalOpen(true)}
+            aria-label="Share past health report"
+            title="Share past health report"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--mt-border)] bg-[var(--mt-surface)] text-[var(--mt-fg)] shadow-sm transition-colors hover:border-[#0D8E86]"
+          >
+            <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
 
           {/* Notification Bell Popover */}

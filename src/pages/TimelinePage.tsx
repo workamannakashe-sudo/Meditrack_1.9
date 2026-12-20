@@ -1,5 +1,5 @@
 import {useMemo, useState, type FormEvent} from 'react';
-import {ArrowDownUp, Clock, Plus, Trash2} from 'lucide-react';
+import {ArrowDownUp, Clock, Plus, Share2, Trash2} from 'lucide-react';
 import {EmptyState} from '../components/EmptyState';
 import {
   computePeriodAdherence,
@@ -19,6 +19,7 @@ export function TimelinePage() {
   const setActiveLabReportId = useAppStore((s) => s.setActiveLabReportId);
   const addManualNote = useAppStore((s) => s.addManualNote);
   const deleteManualNote = useAppStore((s) => s.deleteManualNote);
+  const setShareModalOpen = useAppStore((s) => s.setShareModalOpen);
   const pd = useActiveProfileData();
   const t = I18N[prefs.language];
 
@@ -110,14 +111,24 @@ export function TimelinePage() {
         <h1 className="text-2xl font-bold tracking-tight text-[var(--mt-fg)]">
           {t.timeline.title}
         </h1>
-        <button
-          type="button"
-          onClick={() => setNewestFirst((v) => !v)}
-          className="inline-flex min-h-[40px] w-fit items-center gap-2 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3.5 text-xs font-semibold text-[var(--mt-fg)] hover:border-[#0F8B8D]"
-        >
-          <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{newestFirst ? t.timeline.newestFirst : t.timeline.oldestFirst}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShareModalOpen(true)}
+            className="inline-flex min-h-[40px] w-fit items-center gap-2 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3.5 text-xs font-semibold text-[var(--mt-fg)] hover:border-[#0F8B8D]"
+          >
+            <Share2 className="h-3.5 w-3.5 text-[#0F8B8D]" aria-hidden="true" />
+            <span>Share Report</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewestFirst((v) => !v)}
+            className="inline-flex min-h-[40px] w-fit items-center gap-2 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3.5 text-xs font-semibold text-[var(--mt-fg)] hover:border-[#0F8B8D]"
+          >
+            <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{newestFirst ? t.timeline.newestFirst : t.timeline.oldestFirst}</span>
+          </button>
+        </div>
       </div>
 
       {/* Weekly adherence strip aligned with lab dates */}
