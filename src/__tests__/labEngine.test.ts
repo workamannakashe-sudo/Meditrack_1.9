@@ -80,4 +80,25 @@ describe('labEngine', () => {
     expect(res.parameters[0]?.value).toBeCloseTo(6.1, 1);
     expect(res.unrecognisedLines.some((u) => u.reason.toLowerCase().includes('duplicate'))).toBe(true);
   });
+
+  it('parses parenthetical units, bracketed ranges, and comma modifiers', () => {
+    const res = parseLabReportText(
+      [
+        'Hemoglobin (g/dL): 11.2',
+        'Fasting Plasma Glucose [70-99]: 112',
+        'Cholesterol, Total: 224 mg/dL',
+        'HbA1c % 6.1',
+        'Serum TSH (3rd Gen): 3.2 mIU/L',
+      ].join('\n'),
+      'male',
+    );
+    const byId = new Map(res.parameters.map((p) => [p.id, p]));
+    expect(byId.get('hemoglobin')?.value).toBeCloseTo(11.2, 1);
+    expect(byId.get('fasting_glucose')?.value).toBeCloseTo(112, 1);
+    expect(byId.get('fasting_glucose')?.refLow).toBe(70);
+    expect(byId.get('fasting_glucose')?.refHigh).toBe(99);
+    expect(byId.get('total_cholesterol')?.value).toBeCloseTo(224, 1);
+    expect(byId.get('hba1c')?.value).toBeCloseTo(6.1, 1);
+    expect(byId.get('tsh')?.value).toBeCloseTo(3.2, 1);
+  });
 });

@@ -4,6 +4,7 @@ import {useAppStore} from '../store/useAppStore';
 
 export function DemoBanner() {
   const demoMode = useAppStore((s) => s.prefs.demoMode);
+  const userName = useAppStore((s) => s.prefs.userName);
   const lang = useAppStore((s) => s.prefs.language);
   if (!demoMode) return null;
 
@@ -14,7 +15,10 @@ export function DemoBanner() {
     >
       <div className="flex items-center justify-center gap-2 px-4 py-1.5 text-center text-xs font-medium">
         <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>{I18N[lang].demoBanner}</span>
+        <span>
+          {userName ? `Hi ${userName} · ` : ''}
+          {I18N[lang].demoBanner}
+        </span>
       </div>
     </div>
   );

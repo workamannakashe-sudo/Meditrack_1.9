@@ -33,6 +33,7 @@ export function SettingsPage() {
   const setHighContrast = useAppStore((s) => s.setHighContrast);
   const setLanguage = useAppStore((s) => s.setLanguage);
   const setDemoMode = useAppStore((s) => s.setDemoMode);
+  const reopenOnboarding = useAppStore((s) => s.reopenOnboarding);
   const resetDemoData = useAppStore((s) => s.resetDemoData);
   const setRemindersEnabled = useAppStore((s) => s.setRemindersEnabled);
   const setReminderTimes = useAppStore((s) => s.setReminderTimes);
@@ -421,16 +422,25 @@ export function SettingsPage() {
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               <span>{t.settings.resetDemo}</span>
             </button>
+            <button
+              type="button"
+              onClick={reopenOnboarding}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--mt-border)] bg-[var(--mt-surface-muted)] px-4 text-sm font-medium text-[var(--mt-fg)] hover:border-[#0F8B8D]"
+            >
+              <span>Welcome &amp; Name Setup</span>
+            </button>
           </div>
 
           <div className="border-t border-[var(--mt-border)] pt-3">
             <h3 className="text-sm font-semibold text-[var(--mt-fg)]">{t.settings.aiStatusTitle}</h3>
             <p className="mt-1 text-xs leading-relaxed text-[var(--mt-fg-muted)]">
-              {prefs.demoMode
-                ? 'Demo Mode uses pre-written cached responses locally with zero network calls.'
-                : aiConfigured
-                  ? 'Server-side Gemini proxy is active. Offline rule-based analysis always runs first.'
-                  : 'Running offline with the deterministic rules engine. Add GEMINI_API_KEY in server environment secrets to enable live AI explanations.'}
+              {aiConfigured
+                ? prefs.demoMode
+                  ? 'Server AI scanning is active (even in Demo Mode). Cached summaries are used for Demo text reports.'
+                  : 'Server-side Gemini proxy is active. Offline rule-based analysis always runs first.'
+                : prefs.demoMode
+                  ? 'Demo Mode uses sample scans & cached responses offline. Add GEMINI_API_KEY in server environment secrets to enable live photo scanning.'
+                  : 'Running offline with the deterministic rules engine. Add GEMINI_API_KEY in server environment secrets to enable live camera scanning and AI explanations.'}
             </p>
           </div>
         </section>

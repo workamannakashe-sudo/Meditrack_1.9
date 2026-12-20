@@ -183,6 +183,8 @@ export interface ReminderTimes {
 
 export interface AppPreferences {
   demoMode: boolean;
+  onboardingComplete?: boolean;
+  userName?: string;
   theme: ThemeMode;
   textScale: TextScale;
   highContrast: boolean;

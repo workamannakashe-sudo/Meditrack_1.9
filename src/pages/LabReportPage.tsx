@@ -50,6 +50,7 @@ import {
 } from '../lib/glossary';
 import {guardExtractionAgainstRules} from '../lib/guard';
 import {I18N} from '../lib/i18n';
+import {prepareFileForScan} from '../lib/imageUtils';
 import {
   computeLabTrends,
   computeMultiReportConclusion,
@@ -73,6 +74,7 @@ import type {BiomarkerId, LabReport, ParsedParameter} from '../types';
 export function LabReportPage() {
   const prefs = useAppStore((s) => s.prefs);
   const aiConfigured = useAppStore((s) => s.aiConfigured);
+  const setAiConfigured = useAppStore((s) => s.setAiConfigured);
   const activeLabReportId = useAppStore((s) => s.activeLabReportId);
   const setActiveLabReportId = useAppStore((s) => s.setActiveLabReportId);
   const saveLabReport = useAppStore((s) => s.saveLabReport);
@@ -144,10 +146,39 @@ export function LabReportPage() {
     setAnalyzing(true);
     // Step 1: Level 1 offline rules ALWAYS run first and render immediately (<300ms)
     const parsed = parseLabReportText(raw, pd.profile.sex);
-    if (parsed.parameters.length === 0) {
-      setAnalyzing(false);
-      setNoTestsError(true);
-      return;
+    let initialParams = parsed.parameters;
+    let initialOtherValues: LabReport['otherValues'] = [];
+    let initialEngine: LabReport['engine'] = 'rule';
+    let initialEngineLabel: LabReport['engineLabel'] =
+      prefs.demoMode || aiConfigured ? 'Rule-based' : 'Rule-based (offline)';
+
+    if (initialParams.length === 0) {
+      // Try AI extraction for non-standard formats or additional lab tests if configured
+      if (!prefs.demoMode && aiConfigured) {
+        try {
+          const extracted = await extractWithGemini({text: raw});
+          const guarded = guardExtractionAgainstRules(
+            extracted.parameters,
+            raw,
+            pd.profile.sex,
+            false,
+          );
+          if (guarded.parameters.length > 0 || guarded.otherValues.length > 0) {
+            initialParams = guarded.parameters;
+            initialOtherValues = guarded.otherValues;
+            initialEngine = 'ai';
+            initialEngineLabel = 'AI-enhanced (Gemini)';
+          }
+        } catch {
+          // Fall through to helpful noTestsError message below
+        }
+      }
+
+      if (initialParams.length === 0 && initialOtherValues.length === 0) {
+        setAnalyzing(false);
+        setNoTestsError(true);
+        return;
+      }
     }
 
     const reportId = `report_${Date.now()}`;
@@ -157,11 +188,11 @@ export function LabReportPage() {
       labName: labName.trim(),
       sourceType: 'text',
       rawText: raw,
-      parameters: parsed.parameters,
-      otherValues: [],
+      parameters: initialParams,
+      otherValues: initialOtherValues,
       unrecognisedLines: parsed.unrecognisedLines,
-      engine: 'rule',
-      engineLabel: prefs.demoMode || aiConfigured ? 'Rule-based' : 'Rule-based (offline)',
+      engine: initialEngine,
+      engineLabel: initialEngineLabel,
       verified: true,
       confirmedByUser: true,
       qaHistory: [],
@@ -261,8 +292,9 @@ export function LabReportPage() {
       true,
     );
 
-    if (guarded.parameters.length === 0) {
+    if (guarded.parameters.length === 0 && guarded.otherValues.length === 0) {
       setNoTestsError(true);
+      pushToast('No readable lab test values were found in that file. Try a clearer photo or paste text.', 'warning');
       return;
     }
 
@@ -310,42 +342,38 @@ export function LabReportPage() {
   };
 
   const processVisualFile = async (file: File) => {
-    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-    if (!allowed.includes(file.type)) {
-      pushToast('Capture or upload a PNG, JPG, or PDF lab report.', 'error');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      pushToast('Image or PDF must be 10 MB or smaller.', 'error');
-      return;
-    }
-
-    if (prefs.demoMode) {
-      await handleDemoVisualScan();
-      return;
-    }
-
-    if (!aiConfigured) {
-      pushToast(
-        'Image reading needs AI. Configure Gemini on the server, or paste the values as text.',
-        'warning',
-      );
-      return;
-    }
-
     setAnalyzing(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Read error'));
-        reader.readAsDataURL(file);
+      const prepared = await prepareFileForScan(file, true);
+      const extracted = await extractWithGemini({
+        fileBase64: prepared.base64,
+        mimeType: prepared.mimeType,
       });
-      const base64 = dataUrl.split(',')[1] ?? '';
-      const extracted = await extractWithGemini({fileBase64: base64, mimeType: file.type});
-      finalizeExtractedReport(extracted, file.type === 'application/pdf' ? 'pdf' : 'image');
-    } catch {
-      pushToast('Image extraction failed. Please paste the values as text instead.', 'error');
+      setAiConfigured(true);
+      finalizeExtractedReport(extracted, prepared.isPdf ? 'pdf' : 'image');
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Image extraction failed. Please paste the values as text instead.';
+      const notConfigured = /GEMINI_API_KEY|not configured/i.test(msg);
+      if (notConfigured) {
+        setAiConfigured(false);
+        if (prefs.demoMode) {
+          pushToast(
+            'Live AI isn’t configured yet — loading a sample lab report scan in Demo Mode.',
+            'info',
+          );
+          await handleDemoVisualScan();
+          return;
+        }
+        pushToast(
+          'Live photo/PDF scanning needs GEMINI_API_KEY added in Settings > Secrets. Paste values as text above anytime.',
+          'warning',
+        );
+      } else {
+        pushToast(msg, 'error');
+      }
     } finally {
       setAnalyzing(false);
     }
@@ -396,6 +424,37 @@ export function LabReportPage() {
     setAsking(true);
     setAskText('');
     try {
+      if (!prefs.demoMode && !aiConfigured) {
+        const lower = q.toLowerCase();
+        const matchedParam = activeReport.parameters.find((p) => {
+          const entry = BIOMARKER_BY_ID[p.id];
+          return (
+            entry.aliases.some((a) => lower.includes(a)) ||
+            entry.text[prefs.language].name.toLowerCase().includes(lower) ||
+            lower.includes(entry.text.en.name.toLowerCase())
+          );
+        });
+        if (matchedParam) {
+          const loc = BIOMARKER_BY_ID[matchedParam.id].text[prefs.language];
+          const meaning =
+            matchedParam.status === 'Low'
+              ? loc.lowMeaning
+              : matchedParam.status === 'High' || matchedParam.status === 'Critical'
+                ? loc.highMeaning
+                : loc.indicates;
+          appendLabQa(activeReport.id, {
+            id: `faq_${Date.now()}`,
+            question: q,
+            answer: `${loc.name} is ${formatLabValue(matchedParam.value, matchedParam.id)} ${matchedParam.unit} (${matchedParam.status}). ${meaning} ${loc.whySeeDoctor}`,
+            source: 'faq',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+        pushToast('Live AI Q&A needs GEMINI_API_KEY on the server. Tap any FAQ chip above for instant answers.', 'info');
+        return;
+      }
+
       const res = await askAboutReport(q, activeReport.parameters, prefs.language, prefs.demoMode);
       appendLabQa(activeReport.id, {
         id: `qa_${Date.now()}`,
@@ -404,8 +463,13 @@ export function LabReportPage() {
         source: res.source,
         timestamp: new Date().toISOString(),
       });
-    } catch {
-      pushToast('AI Q&A unavailable. Try one of the offline FAQ chips.', 'warning');
+    } catch (err) {
+      pushToast(
+        err instanceof Error && err.message
+          ? err.message
+          : 'AI Q&A unavailable. Try one of the offline FAQ chips.',
+        'warning',
+      );
     } finally {
       setAsking(false);
     }
@@ -515,7 +579,7 @@ export function LabReportPage() {
             <input
               ref={visualFileRef}
               type="file"
-              accept="image/png,image/jpeg,application/pdf"
+              accept="image/*,application/pdf,.pdf"
               onChange={handleVisualUpload}
               className="hidden"
             />
@@ -732,7 +796,7 @@ export function LabReportPage() {
               ))}
             </div>
           ) : (
-            attentionCount === 0 && (
+            activeReport.parameters.length > 0 && attentionCount === 0 && (
               <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100">
                 <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>{t.labs.allNormalBanner}</span>

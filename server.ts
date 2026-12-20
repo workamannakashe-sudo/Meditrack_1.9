@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express, {type Request, type Response} from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -6,15 +6,18 @@ import {fileURLToPath} from 'url';
 import {GoogleGenAI} from '@google/genai';
 import {z} from 'zod';
 
+dotenv.config({path: '.env.local'});
+dotenv.config();
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Single model constant — verify against current Gemini API docs if updating
 const GEMINI_MODEL = 'gemini-helium';
-const REQUEST_TIMEOUT_MS = 15000;
+const REQUEST_TIMEOUT_MS = 30000;
 
 function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
@@ -26,13 +29,17 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-async function runWithTimeout<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+async function runWithTimeout<T>(fn: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await fn(controller.signal);
+    return await Promise.race([
+      fn(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Request timeout')), REQUEST_TIMEOUT_MS);
+      }),
+    ]);
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -126,6 +133,50 @@ const LANGUAGE_NAME: Record<'en' | 'hi' | 'mr', string> = {
   mr: 'simple spoken Marathi (Devanagari script)',
 };
 
+function parseJsonFromOutput(rawText: string): unknown {
+  const trimmed = rawText.trim();
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(unfenced);
+}
+
+function classifyGeminiError(err: unknown, fallbackMessage: string): {
+  status: number;
+  code: string;
+  error: string;
+} {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const lower = msg.toLowerCase();
+  if (lower.includes('api_key_invalid') || lower.includes('invalid api key') || lower.includes('permission_denied') || lower.includes('403')) {
+    return {
+      status: 401,
+      code: 'API_KEY_INVALID',
+      error: 'The server Gemini API key is invalid or lacks permission. Please verify it in Settings > Secrets.',
+    };
+  }
+  if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
+    return {
+      status: 429,
+      code: 'RATE_LIMITED',
+      error: 'AI quota limit reached right now. Please try again shortly or enter details manually.',
+    };
+  }
+  if (lower.includes('abort') || lower.includes('timeout')) {
+    return {
+      status: 504,
+      code: 'TIMEOUT',
+      error: 'The scan timed out on a slow connection. Try a closer, clearer photo or enter manually.',
+    };
+  }
+  return {
+    status: 502,
+    code: 'AI_UNAVAILABLE',
+    error: fallbackMessage,
+  };
+}
+
 async function callJsonWithRetry<T>(
   ai: GoogleGenAI,
   params: Parameters<GoogleGenAI['interactions']['create']>[0],
@@ -134,7 +185,7 @@ async function callJsonWithRetry<T>(
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const interaction = await runWithTimeout((_signal) =>
+      const interaction = await runWithTimeout(() =>
         ai.interactions.create({
           ...params,
           stream: false,
@@ -143,7 +194,7 @@ async function callJsonWithRetry<T>(
       );
       const rawText = 'output_text' in interaction ? interaction.output_text?.trim() ?? '' : '';
       if (!rawText) throw new Error('Empty AI response');
-      const parsed: unknown = JSON.parse(rawText);
+      const parsed: unknown = parseJsonFromOutput(rawText);
       const validated = schema.safeParse(parsed);
       if (!validated.success) {
         throw new Error('Schema validation failed');
@@ -168,18 +219,21 @@ async function startServer(): Promise<void> {
   app.post('/api/gemini/extract', async (req: Request, res: Response) => {
     const ai = getGeminiClient();
     if (!ai) {
-      res.status(503).json({error: 'AI service not configured'});
+      res.status(503).json({
+        code: 'AI_NOT_CONFIGURED',
+        error: 'Live AI scanning needs GEMINI_API_KEY configured in server environment secrets.',
+      });
       return;
     }
     const parsedBody = ExtractRequestSchema.safeParse(req.body);
     if (!parsedBody.success) {
-      res.status(400).json({error: 'Invalid extraction request'});
+      res.status(400).json({code: 'INVALID_REQUEST', error: 'Invalid extraction request'});
       return;
     }
 
     const {text, fileBase64, mimeType} = parsedBody.data;
     if (!text && !fileBase64) {
-      res.status(400).json({error: 'Provide text or file content'});
+      res.status(400).json({code: 'INVALID_REQUEST', error: 'Provide text or file content'});
       return;
     }
 
@@ -193,7 +247,7 @@ async function startServer(): Promise<void> {
             },
             {
               type: 'text' as const,
-              text: 'Extract every clinical lab test parameter literally visible in this report.',
+              text: 'Extract every clinical lab test parameter literally visible in this report, including its test name, numeric value, unit, and printed reference low/high range if shown. Also extract the report date (YYYY-MM-DD if visible) and lab name.',
             },
           ]
         : `Extract every clinical lab test parameter literally present in this text:\n\n${text}`;
@@ -204,7 +258,7 @@ async function startServer(): Promise<void> {
           model: GEMINI_MODEL,
           input: inputContent,
           system_instruction:
-            'Extract only values that literally appear in the report. Do not invent, estimate or infer any value. If something is unclear, omit it.',
+            'Extract only values that literally appear in the report. Do not invent, estimate or infer any value. Format reportDate as YYYY-MM-DD if visible, else null. If a numeric value is unclear, omit that parameter.',
           response_format: {
             type: 'text',
             mime_type: 'application/json',
@@ -236,15 +290,20 @@ async function startServer(): Promise<void> {
       );
 
       res.json(result);
-    } catch {
-      res.status(502).json({error: 'AI extraction unavailable'});
+    } catch (err) {
+      console.error('[api/gemini/extract] failed:', err instanceof Error ? err.message : err);
+      const info = classifyGeminiError(err, 'AI extraction unavailable right now.');
+      res.status(info.status).json({code: info.code, error: info.error});
     }
   });
 
   app.post('/api/gemini/interpret', async (req: Request, res: Response) => {
     const ai = getGeminiClient();
     if (!ai) {
-      res.status(503).json({error: 'AI service not configured'});
+      res.status(503).json({
+        code: 'AI_NOT_CONFIGURED',
+        error: 'Live AI explanations need GEMINI_API_KEY configured in server environment secrets.',
+      });
       return;
     }
     const parsedBody = InterpretRequestSchema.safeParse(req.body);
@@ -311,15 +370,20 @@ async function startServer(): Promise<void> {
       );
 
       res.json(result);
-    } catch {
-      res.status(502).json({error: 'AI interpretation unavailable'});
+    } catch (err) {
+      console.error('[api/gemini/interpret] failed:', err instanceof Error ? err.message : err);
+      const info = classifyGeminiError(err, 'AI interpretation unavailable right now.');
+      res.status(info.status).json({code: info.code, error: info.error});
     }
   });
 
   app.post('/api/gemini/ask', async (req: Request, res: Response) => {
     const ai = getGeminiClient();
     if (!ai) {
-      res.status(503).json({error: 'AI service not configured'});
+      res.status(503).json({
+        code: 'AI_NOT_CONFIGURED',
+        error: 'Live AI Q&A needs GEMINI_API_KEY configured in server environment secrets.',
+      });
       return;
     }
     const parsedBody = AskRequestSchema.safeParse(req.body);
@@ -332,7 +396,7 @@ async function startServer(): Promise<void> {
     const langLabel = LANGUAGE_NAME[language];
 
     try {
-      const interaction = await runWithTimeout((_signal) =>
+      const interaction = await runWithTimeout(() =>
         ai.interactions.create({
           model: GEMINI_MODEL,
           input: `Report parameters:\n${JSON.stringify(parameters)}\n\nQuestion: ${question}`,
@@ -350,20 +414,25 @@ async function startServer(): Promise<void> {
         return;
       }
       res.json({answer});
-    } catch {
-      res.status(502).json({error: 'AI Q&A unavailable'});
+    } catch (err) {
+      console.error('[api/gemini/ask] failed:', err instanceof Error ? err.message : err);
+      const info = classifyGeminiError(err, 'AI Q&A unavailable right now.');
+      res.status(info.status).json({code: info.code, error: info.error});
     }
   });
 
   app.post('/api/gemini/prescription', async (req: Request, res: Response) => {
     const ai = getGeminiClient();
     if (!ai) {
-      res.status(503).json({error: 'AI service not configured'});
+      res.status(503).json({
+        code: 'AI_NOT_CONFIGURED',
+        error: 'Live medicine scanning needs GEMINI_API_KEY configured in server environment secrets.',
+      });
       return;
     }
     const parsedBody = PrescriptionRequestSchema.safeParse(req.body);
     if (!parsedBody.success) {
-      res.status(400).json({error: 'Invalid prescription image request'});
+      res.status(400).json({code: 'INVALID_REQUEST', error: 'Invalid prescription image request'});
       return;
     }
 
@@ -381,11 +450,11 @@ async function startServer(): Promise<void> {
             },
             {
               type: 'text',
-              text: 'Extract the prescription date as YYYY-MM-DD (or null if missing) and any clearly legible medicines, dosage, timings (morning/afternoon/night), mealRelation (before/after/with), and durationDays as a draft for user review.',
+              text: 'Inspect this image. It may be either (a) a doctor prescription OR (b) a medicine strip, tablet blister pack, box, bottle, or syrup label. Extract the clearly legible medicine name(s), dosage/strength (e.g. 500mg, 650mg, 5ml, 1 tablet), timings (morning/afternoon/night), mealRelation (before/after/with), durationDays, and prescriptionDate as YYYY-MM-DD (or null if not printed) as a draft for user review.',
             },
           ],
           system_instruction:
-            'Extract only values and medicines that are clearly written in the prescription image. Format prescriptionDate strictly as YYYY-MM-DD if visible, else null. If a medicine is unclear, omit the item. Default durationDays to 30 if omitted.',
+            'Extract only medicines that are clearly visible in the image (either on a written prescription or printed on medicine packaging/strip/bottle/box). For packaging without schedule directions, use timings: ["morning"], mealRelation: "after", durationDays: 30 as editable draft defaults. Format prescriptionDate strictly as YYYY-MM-DD if visible, else null. If a medicine name is unreadable, omit it.',
           response_format: {
             type: 'text',
             mime_type: 'application/json',
@@ -419,8 +488,10 @@ async function startServer(): Promise<void> {
       );
 
       res.json(result);
-    } catch {
-      res.status(502).json({error: 'Prescription scan unavailable'});
+    } catch (err) {
+      console.error('[api/gemini/prescription] failed:', err instanceof Error ? err.message : err);
+      const info = classifyGeminiError(err, 'Medicine / prescription scan unavailable right now.');
+      res.status(info.status).json({code: info.code, error: info.error});
     }
   });
 

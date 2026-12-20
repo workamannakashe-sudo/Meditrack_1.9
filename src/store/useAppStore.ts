@@ -56,6 +56,8 @@ interface AppStoreState {
   dismissToast: (id: string) => void;
 
   setDemoMode: (enabled: boolean) => void;
+  completeOnboarding: (name: string, mode: 'real' | 'demo') => void;
+  reopenOnboarding: () => void;
   resetDemoData: () => void;
   setTheme: (theme: ThemeMode) => void;
   setTextScale: (scale: TextScale) => void;
@@ -238,7 +240,15 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (prefs.demoMode === enabled) return;
     // Persist current mode dataset before switching
     saveDataset(prefs.demoMode, dataset);
-    const nextDataset = getInitialDataset(enabled);
+    let nextDataset = getInitialDataset(enabled);
+    if (!enabled && prefs.userName && nextDataset.profiles[0]?.profile.name === 'My Profile') {
+      nextDataset = {
+        profiles: nextDataset.profiles.map((pd, idx) =>
+          idx === 0 ? {...pd, profile: {...pd.profile, name: prefs.userName!}} : pd,
+        ),
+      };
+      saveDataset(false, nextDataset);
+    }
     const nextProfileId = nextDataset.profiles[0].profile.id;
     const nextPrefs: AppPreferences = {
       ...prefs,
@@ -250,7 +260,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       prefs: nextPrefs,
       dataset: nextDataset,
       activeLabReportId: nextDataset.profiles[0]?.labReports[0]?.id ?? null,
-      tourActive: enabled,
+      tourActive: false,
     });
     get().pushToast(
       enabled
@@ -258,6 +268,68 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         : 'Switched to Real Mode (your private dataset loaded).',
       'info',
     );
+  },
+
+  completeOnboarding: (rawName, mode) => {
+    const cleanName = rawName.trim().slice(0, 60);
+    const {prefs, dataset} = get();
+    // Save current dataset before switching modes
+    saveDataset(prefs.demoMode, dataset);
+
+    const isDemo = mode === 'demo';
+    let nextDataset = getInitialDataset(isDemo);
+
+    if (!isDemo && cleanName) {
+      // Personalize the primary live profile with the user's name
+      nextDataset = {
+        profiles: nextDataset.profiles.map((pd, idx) =>
+          idx === 0
+            ? {
+                ...pd,
+                profile: {
+                  ...pd.profile,
+                  name: cleanName,
+                },
+              }
+            : pd,
+        ),
+      };
+      saveDataset(false, nextDataset);
+    }
+
+    const nextProfileId = nextDataset.profiles[0].profile.id;
+    const nextPrefs: AppPreferences = {
+      ...prefs,
+      demoMode: isDemo,
+      onboardingComplete: true,
+      userName: cleanName || prefs.userName,
+      activeProfileId: nextProfileId,
+    };
+    savePrefs(nextPrefs);
+
+    set({
+      prefs: nextPrefs,
+      dataset: nextDataset,
+      activePage: 'today',
+      activeLabReportId: nextDataset.profiles[0]?.labReports[0]?.id ?? null,
+      tourActive: false,
+    });
+
+    get().pushToast(
+      isDemo
+        ? `Welcome${cleanName ? `, ${cleanName}` : ''}! Exploring Demo Mode with sample data — you can still add and scan items.`
+        : `Welcome${cleanName ? `, ${cleanName}` : ''}! Live Mode is ready with your own private workspace.`,
+      'success',
+    );
+  },
+
+  reopenOnboarding: () => {
+    const nextPrefs: AppPreferences = {
+      ...get().prefs,
+      onboardingComplete: false,
+    };
+    savePrefs(nextPrefs);
+    set({prefs: nextPrefs});
   },
 
   resetDemoData: () => {

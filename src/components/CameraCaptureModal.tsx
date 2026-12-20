@@ -23,6 +23,7 @@ export function CameraCaptureModal({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const nativeCameraInputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
@@ -147,7 +148,7 @@ export function CameraCaptureModal({
   };
 
   const acceptTypes =
-    mode === 'lab' ? 'image/png,image/jpeg,application/pdf' : 'image/png,image/jpeg,image/webp';
+    mode === 'lab' ? 'image/*,application/pdf,.pdf' : 'image/*';
 
   return (
     <div
@@ -167,7 +168,7 @@ export function CameraCaptureModal({
             <p className="text-xs text-[var(--mt-fg-muted)]">
               {mode === 'lab'
                 ? 'Align the lab report date and values inside the frame.'
-                : 'Align the prescription date and medicine lines inside the frame.'}
+                : 'Align a prescription, medicine strip, box, or bottle label inside the frame.'}
             </p>
           </div>
           <button
@@ -223,9 +224,17 @@ export function CameraCaptureModal({
             onChange={handleFileChange}
             className="hidden"
           />
+          <input
+            ref={nativeCameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleFileChange}
+            className="hidden"
+          />
 
           <div className="flex flex-wrap items-center justify-center gap-2.5">
-            {!cameraError && (
+            {!cameraError ? (
               <>
                 <button
                   type="button"
@@ -248,6 +257,15 @@ export function CameraCaptureModal({
                   <span>Capture Photo</span>
                 </button>
               </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => nativeCameraInputRef.current?.click()}
+                className="inline-flex min-h-[48px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl bg-[#04686C] px-6 text-sm font-bold text-white shadow-sm hover:bg-[#034F52]"
+              >
+                <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Open Phone Camera</span>
+              </button>
             )}
 
             <button

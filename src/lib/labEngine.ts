@@ -72,9 +72,9 @@ export function evaluateParameterStatus(
 function extractReportRange(
   segment: string,
 ): {low: number | null; high: number | null; matchedText: string} | null {
-  // Match "(12.0 - 15.5)", "(ref: 70-99)", "Ref: 12.0 – 15.5"
+  // Match "(12.0 - 15.5)", "[12.0 - 15.5]", "(ref: 70-99)", "Ref: 12.0 – 15.5"
   const pairPatterns: RegExp[] = [
-    /\(\s*(?:ref(?:erence)?\.?(?:\s*range)?\s*[:=-]?\s*)?(\d+(?:[.,]\d+)?)\s*(?:[-–—]|to)\s*(\d+(?:[.,]\d+)?)\s*[^)]*\)/i,
+    /[\[(]\s*(?:ref(?:erence)?\.?(?:\s*range)?\s*[:=-]?\s*)?(\d+(?:[.,]\d+)?)\s*(?:[-–—]|to)\s*(\d+(?:[.,]\d+)?)\s*[^\])]*[\])]/i,
     /(?:ref(?:erence)?\.?(?:\s*range)?|normal(?:\s*range)?)\s*[:=-]?\s*(\d+(?:[.,]\d+)?)\s*(?:[-–—]|to)\s*(\d+(?:[.,]\d+)?)/i,
   ];
 
@@ -89,13 +89,13 @@ function extractReportRange(
     }
   }
 
-  const ltMatch = segment.match(/\(\s*(?:ref(?:erence)?\.?\s*[:=-]?\s*)?<\s*(\d+(?:[.,]\d+)?)\s*[^)]*\)/i);
+  const ltMatch = segment.match(/[\[(]\s*(?:ref(?:erence)?\.?\s*[:=-]?\s*)?<\s*(\d+(?:[.,]\d+)?)\s*[^\])]*[\])]/i);
   if (ltMatch) {
     const high = normalizeNumberToken(ltMatch[1]);
     if (high !== null) return {low: null, high, matchedText: ltMatch[0]};
   }
 
-  const gtMatch = segment.match(/\(\s*(?:ref(?:erence)?\.?\s*[:=-]?\s*)?(?:>|>=|≥)\s*(\d+(?:[.,]\d+)?)\s*[^)]*\)/i);
+  const gtMatch = segment.match(/[\[(]\s*(?:ref(?:erence)?\.?\s*[:=-]?\s*)?(?:>|>=|≥)\s*(\d+(?:[.,]\d+)?)\s*[^\])]*[\])]/i);
   if (gtMatch) {
     const low = normalizeNumberToken(gtMatch[1]);
     if (low !== null) return {low, high: null, matchedText: gtMatch[0]};
@@ -186,9 +186,10 @@ function splitIntoSegments(rawText: string): string[] {
       const part = semiPart.trim();
       if (!part) continue;
 
-      // Split on commas that separate tests (comma followed by whitespace and a letter)
-      // This preserves thousands separators (245,000) and decimal commas (6,1)
-      const commaParts = part.split(/,\s+(?=[A-Za-z])/);
+      // Split on commas that separate distinct tests (comma followed by whitespace and a letter),
+      // while preserving thousands separators (245,000), decimal commas (6,1), and name qualifiers
+      // like "Cholesterol, Total: 224" or "Glucose, Fasting: 112".
+      const commaParts = part.split(/,\s+(?=(?!(?:total|fasting|serum|plasma|blood|direct|calculated|random|count|level|free|post[- ]?prandial)\b)[A-Za-z])/i);
       for (const cPart of commaParts) {
         const clean = cPart.trim();
         if (clean) segments.push(clean);
@@ -251,12 +252,18 @@ export function parseLabReportText(
 
     // Strip any embedded report reference range before finding the result number
     const rangeInfo = extractReportRange(afterAlias);
-    const searchable = rangeInfo
+    const withoutRange = rangeInfo
       ? afterAlias.replace(rangeInfo.matchedText, ' ')
       : afterAlias;
 
-    // Take the first number after the alias, allowing separators : - = tab spaces
-    const numMatch = searchable.match(/^\s*(?:[:=\-\t ]+|of\s+|is\s+)*(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+,\d{1,2}|-?\d+(?:\.\d+)?)/i);
+    // Strip common non-numeric qualifiers right after test name, e.g. "(g/dL)", "(F)", "(Direct)", ", Total", "Count", "%"
+    const searchable = withoutRange
+      .replace(/^\s*\([A-Za-z0-9/%µ×^.\s-]{1,20}\)/, ' ')
+      .replace(/^\s*,?\s*(?:total|count|level|result|direct|calculated|fasting|serum|blood|plasma|value|reading|test)\b/i, ' ')
+      .replace(/^\s*%\s*(?=[:=\-\t ]*\d)/, ' ');
+
+    // Take the first number after the alias, allowing separators : - = | tab spaces
+    const numMatch = searchable.match(/^\s*(?:[:=\-|\t ]+|of\s+|is\s+)*(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+,\d{1,2}|-?\d+(?:\.\d+)?)/i);
     if (!numMatch) {
       unrecognisedLines.push({line: segment, reason: 'No numeric value found'});
       continue;

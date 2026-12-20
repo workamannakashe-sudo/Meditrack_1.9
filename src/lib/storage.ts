@@ -7,6 +7,7 @@ const REAL_KEY = 'mt_real_dataset_v1';
 
 export const DEFAULT_PREFS: AppPreferences = {
   demoMode: true,
+  onboardingComplete: false,
   theme: 'light',
   textScale: 100,
   highContrast: false,

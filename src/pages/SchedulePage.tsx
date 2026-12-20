@@ -27,6 +27,7 @@ import {
 } from '../lib/doses';
 import {AUTOCOMPLETE_MEDICINES} from '../lib/glossary';
 import {getMealLabel, getTimingLabel, I18N} from '../lib/i18n';
+import {prepareFileForScan} from '../lib/imageUtils';
 import {getDemoPrescriptionDraft, scanPrescriptionWithGemini} from '../lib/llm';
 import {useActiveProfileData, useAppStore} from '../store/useAppStore';
 import type {MealRelation, Medicine, PrescriptionDraftItem, Timing} from '../types';
@@ -66,7 +67,7 @@ const emptyForm = (): FormState => ({
 
 export function SchedulePage() {
   const prefs = useAppStore((s) => s.prefs);
-  const aiConfigured = useAppStore((s) => s.aiConfigured);
+  const setAiConfigured = useAppStore((s) => s.setAiConfigured);
   const addMedicine = useAppStore((s) => s.addMedicine);
   const updateMedicine = useAppStore((s) => s.updateMedicine);
   const togglePauseMedicine = useAppStore((s) => s.togglePauseMedicine);
@@ -169,46 +170,42 @@ export function SchedulePage() {
   };
 
   const handleScanPrescriptionFile = async (file: File) => {
-    if (prefs.demoMode) {
-      await handleDemoPrescriptionScan();
-      return;
-    }
-
-    if (!aiConfigured) {
-      pushToast(
-        'Prescription image reading requires AI to be configured on the server. Add medicines manually below.',
-        'warning',
-      );
-      return;
-    }
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      pushToast('Please capture or upload a PNG, JPG, or WebP prescription photo.', 'error');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      pushToast('Image file must be under 10 MB.', 'error');
-      return;
-    }
-
     setScanning(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Could not read file'));
-        reader.readAsDataURL(file);
-      });
-      const base64 = dataUrl.split(',')[1] ?? '';
-      const result = await scanPrescriptionWithGemini(base64, file.type);
+      const prepared = await prepareFileForScan(file, false);
+      const result = await scanPrescriptionWithGemini(prepared.base64, prepared.mimeType);
+      setAiConfigured(true);
       if (result.medicines.length === 0) {
-        pushToast('No clear medicines found in that image. Try a clearer photo.', 'warning');
+        pushToast('No clear medicines found in that photo. Try a closer, well-lit shot.', 'warning');
       } else {
         setRxPrescriptionDate(result.prescriptionDate ?? todayKey);
         setRxDraft(result.medicines);
-        pushToast('Prescription scanned — review date and details before saving.', 'success');
+        pushToast('Scanned — review the date and details before saving.', 'success');
       }
-    } catch {
-      pushToast('Prescription scan unavailable right now. Please add medicines manually.', 'warning');
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Medicine scan unavailable right now. Please add manually.';
+      const notConfigured = /GEMINI_API_KEY|not configured/i.test(msg);
+      if (notConfigured) {
+        setAiConfigured(false);
+        if (prefs.demoMode) {
+          pushToast(
+            'Live AI isn’t configured yet — loading a sample scan in Demo Mode.',
+            'info',
+          );
+          await handleDemoPrescriptionScan();
+          return;
+        }
+        pushToast(
+          'Live AI scanning needs GEMINI_API_KEY added in Settings > Secrets. Opening manual entry.',
+          'warning',
+        );
+        openAdd();
+      } else {
+        pushToast(msg, 'warning');
+      }
     } finally {
       setScanning(false);
     }
@@ -825,7 +822,7 @@ export function SchedulePage() {
       <CameraCaptureModal
         open={cameraOpen}
         onClose={() => setCameraOpen(false)}
-        title="Scan Prescription"
+        title="Scan Prescription or Medicine"
         mode="prescription"
         demoMode={prefs.demoMode}
         onCaptureFile={(file) => void handleScanPrescriptionFile(file)}

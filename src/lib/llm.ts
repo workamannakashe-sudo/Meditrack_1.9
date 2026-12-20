@@ -12,7 +12,19 @@ import {
   type LlmExtractedParam,
 } from './guard';
 
-export const CLIENT_REQUEST_TIMEOUT_MS = 15000;
+export const CLIENT_REQUEST_TIMEOUT_MS = 32000;
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.json()) as {error?: string};
+    if (data && typeof data.error === 'string' && data.error.trim()) {
+      return data.error.trim();
+    }
+  } catch {
+    // ignore non-JSON error bodies
+  }
+  return fallback;
+}
 
 export interface AiInterpretationResult {
   summary: string;
@@ -254,7 +266,7 @@ export async function extractWithGemini(payload: {
 }> {
   const res = await fetchWithTimeout('/api/gemini/extract', payload);
   if (!res.ok) {
-    throw new Error('AI extraction unavailable');
+    throw new Error(await readErrorMessage(res, 'AI extraction unavailable'));
   }
   return (await res.json()) as {
     reportDate: string | null;
@@ -284,7 +296,7 @@ export async function interpretWithGemini(
   });
 
   if (!res.ok) {
-    throw new Error('AI interpretation unavailable');
+    throw new Error(await readErrorMessage(res, 'AI interpretation unavailable'));
   }
 
   const raw = (await res.json()) as {
@@ -368,7 +380,7 @@ export async function askAboutReport(
   });
 
   if (!res.ok) {
-    throw new Error('AI Q&A unavailable');
+    throw new Error(await readErrorMessage(res, 'AI Q&A unavailable'));
   }
 
   const data = (await res.json()) as {answer: string};
@@ -382,7 +394,7 @@ export async function scanPrescriptionWithGemini(
 ): Promise<PrescriptionScanResult> {
   const res = await fetchWithTimeout('/api/gemini/prescription', {fileBase64, mimeType});
   if (!res.ok) {
-    throw new Error('Prescription scan unavailable');
+    throw new Error(await readErrorMessage(res, 'Medicine scan unavailable'));
   }
   const data = (await res.json()) as {
     prescriptionDate: string | null;

@@ -5,6 +5,7 @@ import {Disclaimer} from './components/Disclaimer';
 import {GuidedTour} from './components/GuidedTour';
 import {Header} from './components/Header';
 import {HelpSupportModal} from './components/HelpSupportModal';
+import {OnboardingModal} from './components/OnboardingModal';
 import {Sidebar} from './components/Sidebar';
 import {ToastContainer} from './components/Toast';
 import {getSlotsForDate, toLocalDateKey} from './lib/doses';
@@ -72,21 +73,27 @@ export default function App() {
   }, [prefs.theme, prefs.highContrast, prefs.textScale, prefs.language]);
 
   useEffect(() => {
-    if (prefs.demoMode) {
-      setAiConfigured(false);
-      return;
-    }
     let cancelled = false;
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then((data: {aiConfigured?: boolean}) => {
-        if (!cancelled) setAiConfigured(Boolean(data.aiConfigured));
-      })
-      .catch(() => {
-        if (!cancelled) setAiConfigured(false);
-      });
+    const checkHealth = () => {
+      fetch('/api/health')
+        .then((res) => res.json())
+        .then((data: {aiConfigured?: boolean}) => {
+          if (!cancelled) setAiConfigured(Boolean(data.aiConfigured));
+        })
+        .catch(() => {
+          if (!cancelled) setAiConfigured(false);
+        });
+    };
+    checkHealth();
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') checkHealth();
+    };
+    document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('focus', onFocus);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('focus', onFocus);
     };
   }, [prefs.demoMode, setAiConfigured]);
 
@@ -205,6 +212,7 @@ export default function App() {
       <AlarmModal />
       <HelpSupportModal />
       <GuidedTour />
+      <OnboardingModal />
       <ToastContainer />
     </div>
   );
