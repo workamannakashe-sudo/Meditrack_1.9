@@ -1,0 +1,6 @@
+{
+  "name": "MediTrack Lite",
+  "description": "Personal medication schedule, adherence tracker, plain-language clinical lab report explainer, and printable Doctor Visit Brief with offline rules engine and Gemini AI explanations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
