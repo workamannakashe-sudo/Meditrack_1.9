@@ -505,7 +505,19 @@ async function startServer(): Promise<void> {
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
+      app.use(
+        express.static(distPath, {
+          setHeaders: (res, filePath) => {
+            if (filePath.toLowerCase().endsWith('.apk')) {
+              res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+              res.setHeader(
+                'Content-Disposition',
+                `attachment; filename="${path.basename(filePath)}"`,
+              );
+            }
+          },
+        }),
+      );
       app.get('*', (_req: Request, res: Response) => {
         res.sendFile(path.join(distPath, 'index.html'));
       });

@@ -17,6 +17,12 @@ Open `http://localhost:3000`. Run tests with:
 npm test
 ```
 
+## Download Android App (APK)
+
+Users can download **MediTrack Lite v2.0** directly from **Settings → Install App & Android APK** in the app, or from the static bundle path:
+
+- File: [`public/downloads/MediTrack-Lite-v2.0.apk`](public/downloads/MediTrack-Lite-v2.0.apk) (`4.3 MB`, served at `/downloads/MediTrack-Lite-v2.0.apk`)
+
 ## Gemini AI Configuration
 
 MediTrack Lite works **100% offline** using its deterministic rules engine (`src/lib/labEngine.ts` + `src/lib/glossary.ts`).

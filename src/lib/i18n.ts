@@ -188,6 +188,10 @@ export interface Translations {
     privacyTitle: string;
     privacyText: string;
     aiStatusTitle: string;
+    installTitle: string;
+    installDesc: string;
+    downloadApk: string;
+    installAndroidTip: string;
   };
 }
 
@@ -382,6 +386,12 @@ const en: Translations = {
     privacyText:
       'Your personal health records stay in this browser. When Real Mode AI analysis is requested, only the necessary lab values are sent through the server to Google Gemini.',
     aiStatusTitle: 'AI connection',
+    installTitle: 'Install App & Android APK',
+    installDesc:
+      'Download the Android app (APK) directly or install MediTrack Lite as a web app on your device for quick access.',
+    downloadApk: 'Download Android APK (v2.0)',
+    installAndroidTip:
+      'On Android, open the downloaded APK file and allow "Install unknown apps" for your browser if prompted.',
   },
 };
 
@@ -576,6 +586,12 @@ const hi: Translations = {
     privacyText:
       'आपका स्वास्थ्य डेटा इसी ब्राउज़र में रहता है। रियल मोड में AI विश्लेषण के लिए केवल ज़रूरी लैब मान सर्वर के माध्यम से Google Gemini को भेजे जाते हैं।',
     aiStatusTitle: 'AI स्थिति',
+    installTitle: 'ऐप इंस्टॉल और Android APK',
+    installDesc:
+      'तुरंत उपयोग के लिए Android ऐप (APK) सीधे डाउनलोड करें या MediTrack Lite को अपने डिवाइस पर वेब ऐप के रूप में इंस्टॉल करें।',
+    downloadApk: 'Android APK डाउनलोड करें (v2.0)',
+    installAndroidTip:
+      'Android पर डाउनलोड की गई APK फ़ाइल खोलें और पूछने पर अपने ब्राउज़र के लिए "Install unknown apps" की अनुमति दें।',
   },
 };
 
@@ -770,6 +786,12 @@ const mr: Translations = {
     privacyText:
       'तुमची आरोग्य माहिती याच ब्राउझरमध्ये राहते. रिअल मोडमध्ये AI विश्लेषणासाठी केवळ आवश्यक लॅब मूल्ये सर्व्हरद्वारे Google Gemini कडे पाठवली जातात.',
     aiStatusTitle: 'AI स्थिती',
+    installTitle: 'अ‍ॅप इंस्टॉल आणि Android APK',
+    installDesc:
+      'सहज वापरासाठी Android अ‍ॅप (APK) थेट डाउनलोड करा किंवा MediTrack Lite तुमच्या डिव्हाइसवर वेब अ‍ॅप म्हणून इंस्टॉल करा.',
+    downloadApk: 'Android APK डाउनलोड करा (v2.0)',
+    installAndroidTip:
+      'Android वर डाउनलोड केलेली APK फाइल उघडा आणि विचारल्यास तुमच्या ब्राउझरसाठी "Install unknown apps" ला परवानगी द्या.',
   },
 };
 

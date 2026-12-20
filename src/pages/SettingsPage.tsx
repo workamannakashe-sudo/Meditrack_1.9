@@ -6,6 +6,7 @@ import {
   Moon,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   Sun,
   Trash2,
   Upload,
@@ -124,8 +125,36 @@ export function SettingsPage() {
         <h1 className="text-2xl font-bold tracking-tight text-[var(--mt-fg)]">
           {t.settings.title}
         </h1>
-        <PWAInstallButton />
       </div>
+
+      {/* Install App & Android APK */}
+      <section id="install-app" className="mt-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--mt-fg)]">
+              <Smartphone className="h-5 w-5 text-[#0F8B8D]" aria-hidden="true" />
+              <span>{t.settings.installTitle}</span>
+            </h2>
+            <p className="text-sm text-[var(--mt-fg-muted)]">{t.settings.installDesc}</p>
+            <p className="text-xs font-medium text-[var(--mt-fg-muted)]">
+              MediTrack-Lite-v2.0.apk · v2.0 · 4.3 MB · Android
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a
+              href="/downloads/MediTrack-Lite-v2.0.apk"
+              download="MediTrack-Lite-v2.0.apk"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0F8B8D] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#0B6E70]"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>{t.settings.downloadApk}</span>
+            </a>
+            <PWAInstallButton />
+          </div>
+        </div>
+        <p className="text-xs text-[var(--mt-fg-muted)]">{t.settings.installAndroidTip}</p>
+      </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Profiles & Caregiver switcher */}
